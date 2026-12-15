@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  database:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # CI uses the example values; they are not real secrets
+      - name: Create .env
+        run: cp .env.example .env
+
+      - name: Start the database and wait until it is healthy
+        run: docker compose up -d --wait --wait-timeout 600
+
+      - name: Smoke test with the application user
+        run: |
+          docker compose exec -T db bash -c 'printf "WHENEVER SQLERROR EXIT FAILURE\nSELECT 1 FROM dual;\nEXIT\n" | sqlplus -S -L "$APP_USER/$APP_USER_PASSWORD@//localhost/FREEPDB1"'
+
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose logs db
