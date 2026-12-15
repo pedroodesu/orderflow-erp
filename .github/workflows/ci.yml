@@ -18,9 +18,12 @@ jobs:
       - name: Start the database and wait until it is healthy
         run: docker compose up -d --wait --wait-timeout 600
 
-      - name: Smoke test with the application user
+      - name: Apply migrations and sample data
+        run: docker compose run --rm migrate
+
+      - name: Verify sample data
         run: |
-          docker compose exec -T db bash -c 'printf "WHENEVER SQLERROR EXIT FAILURE\nSELECT 1 FROM dual;\nEXIT\n" | sqlplus -S -L "$APP_USER/$APP_USER_PASSWORD@//localhost/FREEPDB1"'
+          docker compose exec -T db bash -c 'printf "WHENEVER SQLERROR EXIT FAILURE\nDECLARE n NUMBER;\nBEGIN\n  SELECT COUNT(*) INTO n FROM sales_order_lines;\n  IF n = 0 THEN raise_application_error(-20001, %s); END IF;\nEND;\n/\nEXIT\n" "'\''No sample data'\''" | sqlplus -S -L "$APP_USER/$APP_USER_PASSWORD@//localhost/FREEPDB1"'
 
       - name: Show logs on failure
         if: failure()
