@@ -1,0 +1,23 @@
+# Local development stack
+services:
+  db:
+    # Community image of Oracle Database Free
+    image: gvenzl/oracle-free:23-slim
+    environment:
+      ORACLE_PASSWORD: ${ORACLE_PASSWORD:?Copy .env.example to .env first}
+      APP_USER: ${APP_USER:-orderflow}
+      APP_USER_PASSWORD: ${APP_USER_PASSWORD:?Copy .env.example to .env first}
+    ports:
+      - "${DB_PORT:-1521}:1521"
+    volumes:
+      # Keeps the data between container restarts
+      - oracle-data:/opt/oracle/oradata
+    healthcheck:
+      test: ["CMD", "healthcheck.sh"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+volumes:
+  oracle-data:
