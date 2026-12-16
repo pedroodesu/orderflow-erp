@@ -22,7 +22,6 @@ services:
   # One-shot job that applies database migrations
   migrate:
     image: flyway/flyway:11
-    profiles: [tools]
     command: migrate
     depends_on:
       db:
@@ -34,6 +33,18 @@ services:
       FLYWAY_LOCATIONS: filesystem:/flyway/sql/migrations,filesystem:/flyway/sql/seed
     volumes:
       - ./database:/flyway/sql:ro
+
+  api:
+    build: ./backend
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      DB_URL: jdbc:oracle:thin:@//db:1521/FREEPDB1
+      DB_USER: ${APP_USER:-orderflow}
+      DB_PASSWORD: ${APP_USER_PASSWORD}
+    ports:
+      - "${API_PORT:-8080}:8080"
 
 volumes:
   oracle-data:
