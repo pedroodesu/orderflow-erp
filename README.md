@@ -58,6 +58,8 @@ $env:FLYWAY_PASSWORD = [System.Net.NetworkCredential]::new("", (Read-Host "order
 flyway "-url=jdbc:oracle:thin:@//localhost:1521/FREEPDB1" "-user=orderflow" "-locations=filesystem:database/migrations,filesystem:database/seed" migrate
 ```
 
+Run this step again after pulling new migrations.
+
 **3. Start the API** (press `Ctrl+C` to stop)
 
 ```powershell
@@ -71,6 +73,24 @@ cd backend
 | Method | Path          | Description                     |
 |--------|---------------|---------------------------------|
 | GET    | `/api/orders` | Lists sales orders with totals  |
+| POST   | `/api/orders` | Creates a sales order           |
+
+Create an order (PowerShell, in a second terminal):
+
+```powershell
+Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/orders -ContentType "application/json" -Body '{"customerCode":"CUST-001","lines":[{"sku":"SKU-200","quantity":2}]}'
+```
+
+The response is `201 Created` with the new order number:
+
+```json
+{ "orderNumber": "SO-2001" }
+```
+
+Prices are always read from the database. An unknown or inactive customer or
+product returns `400 Bad Request` and nothing is saved.
+
+**Sample data:** customers `CUST-001` and `CUST-002`; products `SKU-100` and `SKU-200`.
 
 ## Running the tests
 
@@ -95,7 +115,9 @@ erDiagram
 | Problem | Solution |
 |---------|----------|
 | `sqlplus` or `java` is not recognized | Open a new terminal after the installation. |
+| `.\mvnw.cmd` is not recognized | Run it from the `backend` folder. |
 | `ORA-01005` or `ORA-01017` | Check `FLYWAY_PASSWORD` / `DB_PASSWORD` and the user's password. |
+| `405 Method Not Allowed` on `POST` | An old version of the API is still running. Stop it and start it again. |
 | Port 8080 is already in use | Run `$env:SERVER_PORT = "8081"` before starting the API (Docker: set `API_PORT=8081` in `.env`). |
 | `Expand-Archive` fails on the Flyway zip | The download is incomplete. Download it again. |
 | Maven returns `429 Too Many Requests` | Temporary rate limit. Wait a few minutes and retry. |
@@ -119,7 +141,7 @@ Restart-Service OracleOraDB23Home1TNSListener
 
 - [x] Project structure and database environment
 - [x] Core tables, sample data and migrations
-- [ ] Order management API (listing done)
+- [x] Order management API (list and create)
 - [ ] Credit check and inventory reservation (PL/SQL)
 - [ ] Shipping, invoicing and receipts
 - [ ] General ledger and reports
