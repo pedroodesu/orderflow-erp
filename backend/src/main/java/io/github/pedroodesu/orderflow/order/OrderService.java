@@ -1,5 +1,8 @@
 package io.github.pedroodesu.orderflow.order;
 
+import java.sql.SQLException;
+
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,6 +34,24 @@ public class OrderService {
             }
         }
         return orderNumber;
+    }
+
+    /** The rule lives in the database; here its errors become HTTP statuses. */
+    @Transactional
+    public String book(String orderNumber) {
+        try {
+            return repository.book(orderNumber);
+        } catch (DataAccessException e) {
+            if (e.getMostSpecificCause() instanceof SQLException sql) {
+                if (sql.getErrorCode() == 20001) {
+                    throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found");
+                }
+                if (sql.getErrorCode() == 20002) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, "Order cannot be booked");
+                }
+            }
+            throw e;
+        }
     }
 
     private static ResponseStatusException badRequest(String message) {

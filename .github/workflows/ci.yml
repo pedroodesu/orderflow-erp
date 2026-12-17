@@ -41,6 +41,15 @@ jobs:
             -d '{"customerCode":"CUST-001","lines":[{"sku":"SKU-200","quantity":2}]}' \
             http://localhost:8080/api/orders | grep SO-2001
 
+      - name: Check the PL/SQL credit rule
+        run: |
+          api=http://localhost:8080/api/orders
+          curl -fsS -X POST $api/SO-1001/book | grep BOOKED
+          curl -fsS -X POST -H "Content-Type: application/json" \
+            -d '{"customerCode":"CUST-002","lines":[{"sku":"SKU-100","quantity":10}]}' \
+            $api | grep SO-2002
+          curl -fsS -X POST $api/SO-2002/book | grep ON_HOLD
+
       - name: Show logs on failure
         if: failure()
         run: docker compose logs
