@@ -35,6 +35,12 @@ jobs:
         run: |
           curl -fsS --retry 60 --retry-delay 5 --retry-all-errors http://localhost:8080/api/orders | grep SO-1001
 
+      - name: Create an order through the API
+        run: |
+          curl -fsS -X POST -H "Content-Type: application/json" \
+            -d '{"customerCode":"CUST-001","lines":[{"sku":"SKU-200","quantity":2}]}' \
+            http://localhost:8080/api/orders | grep SO-2001
+
       - name: Show logs on failure
         if: failure()
         run: docker compose logs

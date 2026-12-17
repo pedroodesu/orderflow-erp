@@ -1,0 +1,39 @@
+package io.github.pedroodesu.orderflow.order;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+/** Business operations on sales orders. */
+@Service
+public class OrderService {
+
+    private final OrderRepository repository;
+
+    public OrderService(OrderRepository repository) {
+        this.repository = repository;
+    }
+
+    /** Saves header and lines together: any failure rolls everything back. */
+    @Transactional
+    public String create(NewOrderRequest request) {
+        String orderNumber = repository.nextOrderNumber();
+
+        if (repository.insertOrder(orderNumber, request.customerCode()) == 0) {
+            throw badRequest("Unknown or inactive customer: " + request.customerCode());
+        }
+
+        int lineNumber = 1;
+        for (NewOrderRequest.Line line : request.lines()) {
+            if (repository.insertLine(orderNumber, lineNumber++, line) == 0) {
+                throw badRequest("Unknown or inactive product: " + line.sku());
+            }
+        }
+        return orderNumber;
+    }
+
+    private static ResponseStatusException badRequest(String message) {
+        return new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
+    }
+}
