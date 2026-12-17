@@ -57,6 +57,15 @@ class OrderControllerTest {
     }
 
     @Test
+    void booksOrder() throws Exception {
+        when(service.book("SO-1001")).thenReturn("BOOKED");
+
+        mockMvc.perform(post("/api/orders/SO-1001/book"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("BOOKED"));
+    }
+
+    @Test
     void rejectsOrderWithoutLines() throws Exception {
         mockMvc.perform(post("/api/orders")
                         .contentType(MediaType.APPLICATION_JSON)

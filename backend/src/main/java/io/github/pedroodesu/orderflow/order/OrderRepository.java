@@ -1,7 +1,12 @@
 package io.github.pedroodesu.orderflow.order;
 
+import java.sql.CallableStatement;
+import java.sql.Connection;
+import java.sql.Types;
 import java.util.List;
 
+import org.springframework.jdbc.core.ConnectionCallback;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -46,8 +51,23 @@ public class OrderRepository {
 
     private final JdbcClient jdbc;
 
-    public OrderRepository(JdbcClient jdbc) {
+    private final JdbcTemplate jdbcTemplate;
+
+    public OrderRepository(JdbcClient jdbc, JdbcTemplate jdbcTemplate) {
         this.jdbc = jdbc;
+        this.jdbcTemplate = jdbcTemplate;
+    }
+
+    /** Calls the PL/SQL credit check and returns the new status. */
+    public String book(String orderNumber) {
+        return jdbcTemplate.execute((ConnectionCallback<String>) (Connection connection) -> {
+            try (CallableStatement call = connection.prepareCall("{call order_api.book_order(?, ?)}")) {
+                call.setString(1, orderNumber);
+                call.registerOutParameter(2, Types.VARCHAR);
+                call.execute();
+                return call.getString(2);
+            }
+        });
     }
 
     public List<OrderSummary> findAll() {
