@@ -1,7 +1,10 @@
 package io.github.pedroodesu.orderflow.order;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -12,6 +15,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -25,6 +29,9 @@ class OrderControllerTest {
     @MockitoBean
     private OrderRepository repository;
 
+    @MockitoBean
+    private OrderService service;
+
     @Test
     void listsOrders() throws Exception {
         when(repository.findAll()).thenReturn(List.of(new OrderSummary(
@@ -34,5 +41,30 @@ class OrderControllerTest {
         mockMvc.perform(get("/api/orders"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].orderNumber").value("SO-1001"));
+    }
+
+    @Test
+    void createsOrder() throws Exception {
+        when(service.create(any())).thenReturn("SO-2001");
+
+        mockMvc.perform(post("/api/orders")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"customerCode":"CUST-001","lines":[{"sku":"SKU-100","quantity":1}]}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.orderNumber").value("SO-2001"));
+    }
+
+    @Test
+    void rejectsOrderWithoutLines() throws Exception {
+        mockMvc.perform(post("/api/orders")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"customerCode":"CUST-001","lines":[]}
+                                """))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(service);
     }
 }
