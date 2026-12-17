@@ -1,7 +1,8 @@
 -- Business rules for sales orders. Repeatable: re-applied whenever it changes.
 
 CREATE OR REPLACE PACKAGE order_api AS
-  -- Books a DRAFT or ON_HOLD order, or holds it when the credit limit is exceeded
+  -- Books a DRAFT or ON_HOLD order and reserves stock,
+  -- or holds it when credit or stock is not enough
   PROCEDURE book_order(
     p_order_number IN  sales_orders.order_number%TYPE,
     p_status       OUT sales_orders.status%TYPE);
@@ -20,6 +21,7 @@ CREATE OR REPLACE PACKAGE BODY order_api AS
     v_limit        customers.credit_limit%TYPE;
     v_order_total  NUMBER;
     v_open_total   NUMBER;
+    v_shortages    NUMBER;
   BEGIN
     BEGIN
       SELECT order_id, customer_id
@@ -58,10 +60,43 @@ CREATE OR REPLACE PACKAGE BODY order_api AS
      WHERE o.customer_id = v_customer_id
        AND o.status IN ('BOOKED', 'SHIPPED', 'INVOICED');
 
-    p_status := CASE
-                  WHEN v_open_total + v_order_total <= v_limit THEN 'BOOKED'
-                  ELSE 'ON_HOLD'
-                END;
+    -- Lock the products, always in the same order to avoid deadlocks
+    FOR r IN (SELECT product_id
+                FROM products
+               WHERE product_id IN (SELECT product_id
+                                      FROM sales_order_lines
+                                     WHERE order_id = v_order_id)
+               ORDER BY product_id
+                 FOR UPDATE)
+    LOOP
+      NULL;
+    END LOOP;
+
+    -- Quantities are summed because a product may appear on several lines
+    SELECT COUNT(*)
+      INTO v_shortages
+      FROM products p
+      JOIN (SELECT product_id, SUM(quantity) AS quantity
+              FROM sales_order_lines
+             WHERE order_id = v_order_id
+             GROUP BY product_id) d ON d.product_id = p.product_id
+     WHERE d.quantity > p.stock_quantity - p.reserved_quantity;
+
+    IF v_open_total + v_order_total <= v_limit AND v_shortages = 0 THEN
+      p_status := 'BOOKED';
+
+      UPDATE products p
+         SET p.reserved_quantity = p.reserved_quantity + (
+               SELECT SUM(l.quantity)
+                 FROM sales_order_lines l
+                WHERE l.order_id = v_order_id
+                  AND l.product_id = p.product_id)
+       WHERE p.product_id IN (SELECT product_id
+                                FROM sales_order_lines
+                               WHERE order_id = v_order_id);
+    ELSE
+      p_status := 'ON_HOLD';
+    END IF;
 
     UPDATE sales_orders SET status = p_status WHERE order_id = v_order_id;
   END book_order;
