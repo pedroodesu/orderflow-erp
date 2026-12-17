@@ -50,6 +50,15 @@ jobs:
             $api | grep SO-2002
           curl -fsS -X POST $api/SO-2002/book | grep ON_HOLD
 
+      - name: Check the stock reservation
+        run: |
+          api=http://localhost:8080/api/orders
+          curl -fsS -X POST -H "Content-Type: application/json" \
+            -d '{"customerCode":"CUST-001","lines":[{"sku":"SKU-200","quantity":101}]}' \
+            $api | grep SO-2003
+          curl -fsS -X POST $api/SO-2003/book | grep ON_HOLD
+          curl -fsS http://localhost:8080/api/products | grep '"reservedQuantity":4'
+
       - name: Show logs on failure
         if: failure()
         run: docker compose logs
