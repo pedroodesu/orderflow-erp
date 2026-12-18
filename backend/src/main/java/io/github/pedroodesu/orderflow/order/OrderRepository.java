@@ -58,10 +58,25 @@ public class OrderRepository {
         this.jdbcTemplate = jdbcTemplate;
     }
 
-    /** Calls the PL/SQL credit check and returns the new status. */
+    /** Calls the PL/SQL booking rules (credit and stock) and returns the new status. */
     public String book(String orderNumber) {
+        return callOrderApi("book_order", orderNumber);
+    }
+
+    /** Ships a booked order and returns the new status. */
+    public String ship(String orderNumber) {
+        return callOrderApi("ship_order", orderNumber);
+    }
+
+    /** Invoices a shipped order and returns the new status. */
+    public String invoice(String orderNumber) {
+        return callOrderApi("invoice_order", orderNumber);
+    }
+
+    // Only fixed procedure names from this class are used here, never user input
+    private String callOrderApi(String procedure, String orderNumber) {
         return jdbcTemplate.execute((ConnectionCallback<String>) (Connection connection) -> {
-            try (CallableStatement call = connection.prepareCall("{call order_api.book_order(?, ?)}")) {
+            try (CallableStatement call = connection.prepareCall("{call order_api." + procedure + "(?, ?)}")) {
                 call.setString(1, orderNumber);
                 call.registerOutParameter(2, Types.VARCHAR);
                 call.execute();
