@@ -12,11 +12,24 @@ Planned: a Thymeleaf web interface.
 
 ## Highlights
 
-- **Booking rules in PL/SQL:** the credit check and the stock reservation live in
-  the database, with row locks that stop concurrent orders from using the same
-  credit or the same stock.
+- **Business rules in PL/SQL:** credit check, stock reservation, shipping and
+  invoicing live in the database, with row locks that stop concurrent orders
+  from using the same credit or the same stock.
 - **Versioned database:** every change is a Flyway migration.
-- **Tested on a real Oracle:** CI starts the whole stack on every pull request.
+- **Tested on a real Oracle:** CI starts the whole stack and runs the full
+  order flow on every pull request.
+
+## Order lifecycle
+
+```mermaid
+stateDiagram-v2
+  [*] --> DRAFT
+  DRAFT --> BOOKED: credit and stock are enough
+  DRAFT --> ON_HOLD: credit or stock is short
+  ON_HOLD --> BOOKED: booked again
+  BOOKED --> SHIPPED: ship
+  SHIPPED --> INVOICED: invoice
+```
 
 ## Getting started
 
@@ -99,17 +112,20 @@ cd backend
 
 ## API
 
-| Method | Path                             | Description                                   |
-|--------|----------------------------------|-----------------------------------------------|
-| GET    | `/api/orders`                    | Lists sales orders with totals                |
-| POST   | `/api/orders`                    | Creates a sales order                         |
-| POST   | `/api/orders/{orderNumber}/book` | Checks credit and stock, then books the order |
-| GET    | `/api/products`                  | Shows stock, reserved and available quantity  |
+| Method | Path                                | Description                                   |
+|--------|-------------------------------------|-----------------------------------------------|
+| GET    | `/api/orders`                       | Lists sales orders with totals                |
+| POST   | `/api/orders`                       | Creates a sales order                         |
+| POST   | `/api/orders/{orderNumber}/book`    | Checks credit and stock, then books the order |
+| POST   | `/api/orders/{orderNumber}/ship`    | Ships a booked order and updates the stock    |
+| POST   | `/api/orders/{orderNumber}/invoice` | Invoices a shipped order                      |
+| GET    | `/api/invoices`                     | Lists invoices                                |
+| GET    | `/api/products`                     | Shows stock, reserved and available quantity  |
 
-Create an order (in a second terminal):
+Run the whole flow (in a second terminal). Create an order:
 
 ```powershell
-$order = Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/orders -ContentType "application/json" -Body '{"customerCode":"CUST-002","lines":[{"sku":"SKU-100","quantity":10}]}'
+$order = Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/orders -ContentType "application/json" -Body '{"customerCode":"CUST-001","lines":[{"sku":"SKU-200","quantity":2}]}'
 ```
 
 Book it:
@@ -118,23 +134,37 @@ Book it:
 Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/orders/$($order.orderNumber)/book"
 ```
 
-This order totals 12,500 and the customer's limit is 10,000, so it becomes `ON_HOLD`.
+Ship it:
 
-### Booking rules
+```powershell
+Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/orders/$($order.orderNumber)/ship"
+```
 
-A `DRAFT` or `ON_HOLD` order becomes `BOOKED` when both conditions hold:
+Invoice it:
 
-- **Credit:** its total plus the customer's open orders (`BOOKED`, `SHIPPED`,
-  `INVOICED`) fits the credit limit.
-- **Stock:** every product has enough available quantity (stock minus reserved).
+```powershell
+Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/orders/$($order.orderNumber)/invoice"
+```
 
-Then the quantities are reserved. Otherwise the order becomes `ON_HOLD`.
+Then open <http://localhost:8080/api/invoices> to see the invoice.
+
+### Business rules
+
+- **Book:** a `DRAFT` or `ON_HOLD` order becomes `BOOKED` when its total plus
+  the customer's open orders (`BOOKED`, `SHIPPED`, `INVOICED`) fits the credit
+  limit **and** every product has enough available stock (stock minus
+  reserved). The quantities are then reserved. Otherwise the order becomes
+  `ON_HOLD`.
+- **Ship:** a `BOOKED` order becomes `SHIPPED`. The quantities leave the stock
+  and the reservation ends.
+- **Invoice:** a `SHIPPED` order becomes `INVOICED`. One invoice is created,
+  due 30 days after the invoice date. An order can be invoiced only once.
 
 | Error | Meaning |
 |-------|---------|
 | `400` | Unknown or inactive customer or product, or invalid data |
 | `404` | Order not found |
-| `409` | The order cannot be booked in its current status |
+| `409` | The order is not in a status that allows the action |
 
 **Sample data:** customers `CUST-001` (limit 50,000) and `CUST-002` (limit 10,000);
 products `SKU-100` (1,250.00) and `SKU-200` (320.50), each with 100 units in stock.
@@ -158,6 +188,8 @@ erDiagram
   CUSTOMERS ||--o{ SALES_ORDERS : places
   SALES_ORDERS ||--o{ SALES_ORDER_LINES : contains
   PRODUCTS ||--o{ SALES_ORDER_LINES : "is ordered in"
+  SALES_ORDERS ||--o| INVOICES : "is billed by"
+  CUSTOMERS ||--o{ INVOICES : receives
 ```
 
 ## Troubleshooting
@@ -167,8 +199,8 @@ erDiagram
 | `sqlplus` or `java` is not recognized | Open a new terminal after the installation. |
 | `.\mvnw.cmd` is not recognized | Run it from the `backend` folder. |
 | `ORA-01005` or `ORA-01017` | Check `FLYWAY_PASSWORD` / `DB_PASSWORD` and the user's password. |
-| `404` or `405` on a new endpoint | An old version of the API is running. Stop it and start it again. |
-| Port 8080 is already in use | Run `$env:SERVER_PORT = "8081"` before starting (Docker: set `API_PORT=8081` in `.env`). |
+| `404`, `405` or `500` on a new endpoint | Apply the new migrations (step 3) and restart the API: an old version may still be running. |
+| Port 8080 is already in use | Stop the other API window, or run `$env:SERVER_PORT = "8081"` before starting (Docker: set `API_PORT=8081` in `.env`). |
 | `Expand-Archive` fails on the Flyway zip | The download is incomplete. Download it again. |
 | Maven returns `429 Too Many Requests` | Temporary rate limit. Retry in a few minutes. |
 | `ORA-12518` on Windows | See below. |
@@ -196,7 +228,8 @@ Restart-Service OracleOraDB23Home1TNSListener
 - [x] Order management API (list and create)
 - [x] Credit check (PL/SQL)
 - [x] Inventory reservation (PL/SQL)
-- [ ] Shipping, invoicing and receipts
+- [x] Shipping and invoicing (PL/SQL)
+- [ ] Customer receipts and accounts receivable
 - [ ] General ledger and reports
 - [ ] Web interface and cloud deployment guide
 
