@@ -57,16 +57,26 @@ public class OrderService {
         try {
             return rule.apply(orderNumber);
         } catch (DataAccessException e) {
-            if (e.getMostSpecificCause() instanceof SQLException sql) {
-                if (sql.getErrorCode() == 20001) {
-                    throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found");
-                }
-                if (sql.getErrorCode() == 20002) {
-                    throw new ResponseStatusException(HttpStatus.CONFLICT, "Order cannot be " + action);
-                }
+            int code = sqlErrorCode(e);
+            if (code == 20001) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found");
+            }
+            if (code == 20002) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Order cannot be " + action);
             }
             throw e;
         }
+    }
+
+    // The Oracle driver wraps its own exception inside the SQLException,
+    // so the cause chain is searched instead of reading only the last cause
+    private static int sqlErrorCode(Throwable error) {
+        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+            if (cause instanceof SQLException sql) {
+                return sql.getErrorCode();
+            }
+        }
+        return 0;
     }
 
     private static ResponseStatusException badRequest(String message) {
