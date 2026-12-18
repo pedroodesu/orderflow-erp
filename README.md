@@ -12,8 +12,9 @@ Planned: a Thymeleaf web interface.
 
 ## Highlights
 
-- **Credit check in PL/SQL:** the rule lives in the database, with a row lock to
-  stop two orders from using the same credit at once.
+- **Booking rules in PL/SQL:** the credit check and the stock reservation live in
+  the database, with row locks that stop concurrent orders from using the same
+  credit or the same stock.
 - **Versioned database:** every change is a Flyway migration.
 - **Tested on a real Oracle:** CI starts the whole stack on every pull request.
 
@@ -98,11 +99,12 @@ cd backend
 
 ## API
 
-| Method | Path                              | Description                    |
-|--------|-----------------------------------|--------------------------------|
-| GET    | `/api/orders`                     | Lists sales orders with totals |
-| POST   | `/api/orders`                     | Creates a sales order          |
-| POST   | `/api/orders/{orderNumber}/book`  | Runs the credit check          |
+| Method | Path                             | Description                                   |
+|--------|----------------------------------|-----------------------------------------------|
+| GET    | `/api/orders`                    | Lists sales orders with totals                |
+| POST   | `/api/orders`                    | Creates a sales order                         |
+| POST   | `/api/orders/{orderNumber}/book` | Checks credit and stock, then books the order |
+| GET    | `/api/products`                  | Shows stock, reserved and available quantity  |
 
 Create an order (in a second terminal):
 
@@ -118,11 +120,15 @@ Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/orders/$($order.o
 
 This order totals 12,500 and the customer's limit is 10,000, so it becomes `ON_HOLD`.
 
-### Credit rule
+### Booking rules
 
-A `DRAFT` or `ON_HOLD` order becomes `BOOKED` when its total plus the customer's
-open orders (`BOOKED`, `SHIPPED`, `INVOICED`) fits the credit limit. Otherwise it
-becomes `ON_HOLD`.
+A `DRAFT` or `ON_HOLD` order becomes `BOOKED` when both conditions hold:
+
+- **Credit:** its total plus the customer's open orders (`BOOKED`, `SHIPPED`,
+  `INVOICED`) fits the credit limit.
+- **Stock:** every product has enough available quantity (stock minus reserved).
+
+Then the quantities are reserved. Otherwise the order becomes `ON_HOLD`.
 
 | Error | Meaning |
 |-------|---------|
@@ -131,7 +137,7 @@ becomes `ON_HOLD`.
 | `409` | The order cannot be booked in its current status |
 
 **Sample data:** customers `CUST-001` (limit 50,000) and `CUST-002` (limit 10,000);
-products `SKU-100` (1,250.00) and `SKU-200` (320.50).
+products `SKU-100` (1,250.00) and `SKU-200` (320.50), each with 100 units in stock.
 
 ## Running the tests
 
@@ -161,7 +167,7 @@ erDiagram
 | `sqlplus` or `java` is not recognized | Open a new terminal after the installation. |
 | `.\mvnw.cmd` is not recognized | Run it from the `backend` folder. |
 | `ORA-01005` or `ORA-01017` | Check `FLYWAY_PASSWORD` / `DB_PASSWORD` and the user's password. |
-| `405 Method Not Allowed` on `POST` | An old version of the API is running. Restart it. |
+| `404` or `405` on a new endpoint | An old version of the API is running. Stop it and start it again. |
 | Port 8080 is already in use | Run `$env:SERVER_PORT = "8081"` before starting (Docker: set `API_PORT=8081` in `.env`). |
 | `Expand-Archive` fails on the Flyway zip | The download is incomplete. Download it again. |
 | Maven returns `429 Too Many Requests` | Temporary rate limit. Retry in a few minutes. |
@@ -189,7 +195,7 @@ Restart-Service OracleOraDB23Home1TNSListener
 - [x] Core tables, sample data and migrations
 - [x] Order management API (list and create)
 - [x] Credit check (PL/SQL)
-- [ ] Inventory reservation (PL/SQL)
+- [x] Inventory reservation (PL/SQL)
 - [ ] Shipping, invoicing and receipts
 - [ ] General ledger and reports
 - [ ] Web interface and cloud deployment guide
