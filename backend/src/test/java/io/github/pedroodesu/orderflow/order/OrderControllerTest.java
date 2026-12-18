@@ -66,6 +66,24 @@ class OrderControllerTest {
     }
 
     @Test
+    void shipsOrder() throws Exception {
+        when(service.ship("SO-1001")).thenReturn("SHIPPED");
+
+        mockMvc.perform(post("/api/orders/SO-1001/ship"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("SHIPPED"));
+    }
+
+    @Test
+    void invoicesOrder() throws Exception {
+        when(service.invoice("SO-1001")).thenReturn("INVOICED");
+
+        mockMvc.perform(post("/api/orders/SO-1001/invoice"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("INVOICED"));
+    }
+
+    @Test
     void rejectsOrderWithoutLines() throws Exception {
         mockMvc.perform(post("/api/orders")
                         .contentType(MediaType.APPLICATION_JSON)

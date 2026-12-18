@@ -37,6 +37,16 @@ public class OrderController {
         return Map.of("orderNumber", orderNumber, "status", service.book(orderNumber));
     }
 
+    @PostMapping("/{orderNumber}/ship")
+    public Map<String, String> ship(@PathVariable String orderNumber) {
+        return Map.of("orderNumber", orderNumber, "status", service.ship(orderNumber));
+    }
+
+    @PostMapping("/{orderNumber}/invoice")
+    public Map<String, String> invoice(@PathVariable String orderNumber) {
+        return Map.of("orderNumber", orderNumber, "status", service.invoice(orderNumber));
+    }
+
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public Map<String, String> create(@Valid @RequestBody NewOrderRequest request) {

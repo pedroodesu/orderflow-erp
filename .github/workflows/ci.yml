@@ -59,6 +59,22 @@ jobs:
           curl -fsS -X POST $api/SO-2003/book | grep ON_HOLD
           curl -fsS http://localhost:8080/api/products | grep '"reservedQuantity":4'
 
+      - name: Check shipping and invoicing
+        run: |
+          api=http://localhost:8080/api/orders
+          curl -fsS -X POST $api/SO-1001/ship | grep SHIPPED
+          curl -fsS http://localhost:8080/api/products | grep '"stockQuantity":96'
+          curl -fsS -X POST $api/SO-1001/invoice | grep INVOICED
+          curl -fsS http://localhost:8080/api/invoices | grep INV-5001
+          # An order that is not booked cannot be shipped
+          code=$(curl -s -o /dev/null -w "%{http_code}" -X POST $api/SO-2002/ship)
+          echo "Shipping an ON_HOLD order returned HTTP $code"
+          test "$code" = 409
+          # An unknown order is not found
+          code=$(curl -s -o /dev/null -w "%{http_code}" -X POST $api/SO-9999/ship)
+          echo "Shipping an unknown order returned HTTP $code"
+          test "$code" = 404
+
       - name: Show logs on failure
         if: failure()
         run: docker compose logs
