@@ -67,7 +67,13 @@ jobs:
           curl -fsS -X POST $api/SO-1001/invoice | grep INVOICED
           curl -fsS http://localhost:8080/api/invoices | grep INV-5001
           # An order that is not booked cannot be shipped
-          curl -s -o /dev/null -w "%{http_code}" -X POST $api/SO-2002/ship | grep 409
+          code=$(curl -s -o /dev/null -w "%{http_code}" -X POST $api/SO-2002/ship)
+          echo "Shipping an ON_HOLD order returned HTTP $code"
+          test "$code" = 409
+          # An unknown order is not found
+          code=$(curl -s -o /dev/null -w "%{http_code}" -X POST $api/SO-9999/ship)
+          echo "Shipping an unknown order returned HTTP $code"
+          test "$code" = 404
 
       - name: Show logs on failure
         if: failure()
