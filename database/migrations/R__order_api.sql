@@ -6,6 +6,17 @@ CREATE OR REPLACE PACKAGE order_api AS
   PROCEDURE book_order(
     p_order_number IN  sales_orders.order_number%TYPE,
     p_status       OUT sales_orders.status%TYPE);
+
+  -- Ships a BOOKED order: stock leaves the warehouse and the reservation ends
+  PROCEDURE ship_order(
+    p_order_number IN  sales_orders.order_number%TYPE,
+    p_status       OUT sales_orders.status%TYPE);
+
+  -- Invoices a SHIPPED order
+  PROCEDURE invoice_order(
+    p_order_number IN  sales_orders.order_number%TYPE,
+    p_status       OUT sales_orders.status%TYPE);
+
 END order_api;
 /
 
@@ -100,6 +111,97 @@ CREATE OR REPLACE PACKAGE BODY order_api AS
 
     UPDATE sales_orders SET status = p_status WHERE order_id = v_order_id;
   END book_order;
+
+  PROCEDURE ship_order(
+    p_order_number IN  sales_orders.order_number%TYPE,
+    p_status       OUT sales_orders.status%TYPE)
+  IS
+    v_order_id  sales_orders.order_id%TYPE;
+    v_status    sales_orders.status%TYPE;
+  BEGIN
+    BEGIN
+      SELECT order_id, status
+        INTO v_order_id, v_status
+        FROM sales_orders
+       WHERE order_number = p_order_number
+         FOR UPDATE;
+    EXCEPTION
+      WHEN NO_DATA_FOUND THEN
+        raise_application_error(-20001, 'Order not found');
+    END;
+
+    IF v_status <> 'BOOKED' THEN
+      raise_application_error(-20002, 'Order cannot be shipped in status ' || v_status);
+    END IF;
+
+    -- Lock the products, always in the same order to avoid deadlocks
+    FOR r IN (SELECT product_id
+                FROM products
+               WHERE product_id IN (SELECT product_id
+                                      FROM sales_order_lines
+                                     WHERE order_id = v_order_id)
+               ORDER BY product_id
+                 FOR UPDATE)
+    LOOP
+      NULL;
+    END LOOP;
+
+    UPDATE products p
+       SET p.stock_quantity = p.stock_quantity - (
+             SELECT SUM(l.quantity)
+               FROM sales_order_lines l
+              WHERE l.order_id = v_order_id
+                AND l.product_id = p.product_id),
+           p.reserved_quantity = p.reserved_quantity - (
+             SELECT SUM(l.quantity)
+               FROM sales_order_lines l
+              WHERE l.order_id = v_order_id
+                AND l.product_id = p.product_id)
+     WHERE p.product_id IN (SELECT product_id
+                              FROM sales_order_lines
+                             WHERE order_id = v_order_id);
+
+    UPDATE sales_orders SET status = 'SHIPPED' WHERE order_id = v_order_id;
+    p_status := 'SHIPPED';
+  END ship_order;
+
+  PROCEDURE invoice_order(
+    p_order_number IN  sales_orders.order_number%TYPE,
+    p_status       OUT sales_orders.status%TYPE)
+  IS
+    v_order_id     sales_orders.order_id%TYPE;
+    v_customer_id  sales_orders.customer_id%TYPE;
+    v_status       sales_orders.status%TYPE;
+    v_amount       NUMBER;
+  BEGIN
+    BEGIN
+      SELECT order_id, customer_id, status
+        INTO v_order_id, v_customer_id, v_status
+        FROM sales_orders
+       WHERE order_number = p_order_number
+         FOR UPDATE;
+    EXCEPTION
+      WHEN NO_DATA_FOUND THEN
+        raise_application_error(-20001, 'Order not found');
+    END;
+
+    IF v_status <> 'SHIPPED' THEN
+      raise_application_error(-20002, 'Order cannot be invoiced in status ' || v_status);
+    END IF;
+
+    SELECT NVL(SUM(quantity * unit_price), 0)
+      INTO v_amount
+      FROM sales_order_lines
+     WHERE order_id = v_order_id;
+
+    -- Payment is due 30 days after the invoice date
+    INSERT INTO invoices (invoice_number, order_id, customer_id, due_date, amount)
+    VALUES ('INV-' || invoice_number_seq.NEXTVAL, v_order_id, v_customer_id,
+            TRUNC(SYSDATE) + 30, v_amount);
+
+    UPDATE sales_orders SET status = 'INVOICED' WHERE order_id = v_order_id;
+    p_status := 'INVOICED';
+  END invoice_order;
 
 END order_api;
 /
