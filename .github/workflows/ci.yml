@@ -75,6 +75,18 @@ jobs:
           echo "Shipping an unknown order returned HTTP $code"
           test "$code" = 404
 
+      - name: Check payments and accounts receivable
+        run: |
+          api=http://localhost:8080
+          pay() { curl -s -o /dev/null -w "%{http_code}" -X POST -H "Content-Type: application/json" -d "{\"amount\": $2}" $api/api/invoices/$1/payments; }
+          curl -fsS -X POST -H "Content-Type: application/json" -d '{"amount": 2000}' $api/api/invoices/INV-5001/payments | grep PARTIALLY_PAID
+          curl -fsS $api/api/invoices | grep '"balance":3000'
+          code=$(pay INV-5001 9999); echo "Overpayment returned HTTP $code"; test "$code" = 400
+          code=$(pay INV-9999 10); echo "Unknown invoice returned HTTP $code"; test "$code" = 404
+          curl -fsS -X POST -H "Content-Type: application/json" -d '{"amount": 3000}' $api/api/invoices/INV-5001/payments | grep '"PAID"'
+          code=$(pay INV-5001 1); echo "Paying a paid invoice returned HTTP $code"; test "$code" = 409
+          curl -fsS $api/api/orders | grep '"status":"CLOSED"'
+
       - name: Show logs on failure
         if: failure()
         run: docker compose logs
