@@ -12,12 +12,12 @@ Planned: a Thymeleaf web interface.
 
 ## Highlights
 
-- **Business rules in PL/SQL:** credit check, stock reservation, shipping and
-  invoicing live in the database, with row locks that stop concurrent orders
-  from using the same credit or the same stock.
+- **Business rules in PL/SQL:** credit check, stock reservation, shipping,
+  invoicing and payments live in the database, with row locks that stop
+  concurrent operations from using the same credit, stock or invoice balance.
 - **Versioned database:** every change is a Flyway migration.
 - **Tested on a real Oracle:** CI starts the whole stack and runs the full
-  order flow on every pull request.
+  order flow, from the order to the payment, on every pull request.
 
 ## Order lifecycle
 
@@ -29,6 +29,17 @@ stateDiagram-v2
   ON_HOLD --> BOOKED: booked again
   BOOKED --> SHIPPED: ship
   SHIPPED --> INVOICED: invoice
+  INVOICED --> CLOSED: invoice fully paid
+```
+
+## Project structure
+
+```text
+backend/       Spring Boot API (Java 21, Maven Wrapper)
+database/      Flyway migrations, sample data and setup scripts
+docs/          Images used in this README
+.github/       CI workflow
+compose.yaml   Docker Compose stack (database, migrations, API)
 ```
 
 ## Getting started
@@ -112,15 +123,16 @@ cd backend
 
 ## API
 
-| Method | Path                                | Description                                   |
-|--------|-------------------------------------|-----------------------------------------------|
-| GET    | `/api/orders`                       | Lists sales orders with totals                |
-| POST   | `/api/orders`                       | Creates a sales order                         |
-| POST   | `/api/orders/{orderNumber}/book`    | Checks credit and stock, then books the order |
-| POST   | `/api/orders/{orderNumber}/ship`    | Ships a booked order and updates the stock    |
-| POST   | `/api/orders/{orderNumber}/invoice` | Invoices a shipped order                      |
-| GET    | `/api/invoices`                     | Lists invoices                                |
-| GET    | `/api/products`                     | Shows stock, reserved and available quantity  |
+| Method | Path                                     | Description                                   |
+|--------|------------------------------------------|-----------------------------------------------|
+| GET    | `/api/orders`                            | Lists sales orders with totals                |
+| POST   | `/api/orders`                            | Creates a sales order                         |
+| POST   | `/api/orders/{orderNumber}/book`         | Checks credit and stock, then books the order |
+| POST   | `/api/orders/{orderNumber}/ship`         | Ships a booked order and updates the stock    |
+| POST   | `/api/orders/{orderNumber}/invoice`      | Invoices a shipped order                      |
+| GET    | `/api/invoices`                          | Lists invoices with paid amount and balance   |
+| POST   | `/api/invoices/{invoiceNumber}/payments` | Applies a customer payment to an invoice      |
+| GET    | `/api/products`                          | Shows stock, reserved and available quantity  |
 
 Run the whole flow (in a second terminal). Create an order:
 
@@ -146,7 +158,14 @@ Invoice it:
 Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/orders/$($order.orderNumber)/invoice"
 ```
 
-Then open <http://localhost:8080/api/invoices> to see the invoice.
+Open <http://localhost:8080/api/invoices> to find the invoice number, then pay
+part of it (replace `INV-5001` with your invoice number):
+
+```powershell
+Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/invoices/INV-5001/payments -ContentType "application/json" -Body '{"amount": 100}'
+```
+
+The invoice becomes `PARTIALLY_PAID`. Paying the rest makes it `PAID` and closes the order.
 
 ### Business rules
 
@@ -159,12 +178,15 @@ Then open <http://localhost:8080/api/invoices> to see the invoice.
   and the reservation ends.
 - **Invoice:** a `SHIPPED` order becomes `INVOICED`. One invoice is created,
   due 30 days after the invoice date. An order can be invoiced only once.
+- **Pay:** a payment must be greater than zero and cannot exceed the invoice
+  balance. The invoice becomes `PARTIALLY_PAID`, or `PAID` when the balance
+  reaches zero, and then its order becomes `CLOSED`.
 
 | Error | Meaning |
 |-------|---------|
-| `400` | Unknown or inactive customer or product, or invalid data |
-| `404` | Order not found |
-| `409` | The order is not in a status that allows the action |
+| `400` | Unknown or inactive customer or product, invalid data, or a payment above the balance |
+| `404` | Order or invoice not found |
+| `409` | The order or invoice is not in a status that allows the action |
 
 **Sample data:** customers `CUST-001` (limit 50,000) and `CUST-002` (limit 10,000);
 products `SKU-100` (1,250.00) and `SKU-200` (320.50), each with 100 units in stock.
@@ -190,6 +212,7 @@ erDiagram
   PRODUCTS ||--o{ SALES_ORDER_LINES : "is ordered in"
   SALES_ORDERS ||--o| INVOICES : "is billed by"
   CUSTOMERS ||--o{ INVOICES : receives
+  INVOICES ||--o{ PAYMENTS : "is paid by"
 ```
 
 ## Troubleshooting
@@ -200,6 +223,7 @@ erDiagram
 | `.\mvnw.cmd` is not recognized | Run it from the `backend` folder. |
 | `ORA-01005` or `ORA-01017` | Check `FLYWAY_PASSWORD` / `DB_PASSWORD` and the user's password. |
 | `404`, `405` or `500` on a new endpoint | Apply the new migrations (step 3) and restart the API: an old version may still be running. |
+| `curl.exe` with a JSON body fails in Windows PowerShell 5 | Use `Invoke-RestMethod` as shown above, which handles the quotes. |
 | Port 8080 is already in use | Stop the other API window, or run `$env:SERVER_PORT = "8081"` before starting (Docker: set `API_PORT=8081` in `.env`). |
 | `Expand-Archive` fails on the Flyway zip | The download is incomplete. Download it again. |
 | Maven returns `429 Too Many Requests` | Temporary rate limit. Retry in a few minutes. |
@@ -229,9 +253,13 @@ Restart-Service OracleOraDB23Home1TNSListener
 - [x] Credit check (PL/SQL)
 - [x] Inventory reservation (PL/SQL)
 - [x] Shipping and invoicing (PL/SQL)
-- [ ] Customer receipts and accounts receivable
-- [ ] General ledger and reports
-- [ ] Web interface and cloud deployment guide
+- [x] Customer payments and accounts receivable (PL/SQL)
+- [ ] General ledger: double-entry journal entries for invoices and payments (PL/SQL)
+- [ ] Financial reports: trial balance and receivables aging
+- [ ] Web interface (Thymeleaf)
+- [ ] Authentication and roles
+- [ ] API documentation (OpenAPI)
+- [ ] Cloud deployment guide (Oracle Autonomous Database)
 
 ## License
 
