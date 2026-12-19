@@ -15,6 +15,14 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: maven
+      # The cache action of setup-java does not cover the Maven downloaded by
+      # the wrapper, so it is cached here to avoid 429 errors from Maven Central
+      - name: Cache the Maven Wrapper
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/wrapper
+          key: maven-wrapper-${{ hashFiles('backend/.mvn/wrapper/maven-wrapper.properties') }}
+
       - name: Run unit tests
         working-directory: backend
         run: ./mvnw -B test
