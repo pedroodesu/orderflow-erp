@@ -11,5 +11,7 @@ public record InvoiceSummary(
         LocalDate invoiceDate,
         LocalDate dueDate,
         BigDecimal amount,
+        BigDecimal paidAmount,
+        BigDecimal balance,
         String status) {
 }
