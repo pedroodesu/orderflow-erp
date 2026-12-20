@@ -173,6 +173,8 @@ CREATE OR REPLACE PACKAGE BODY order_api AS
     v_customer_id  sales_orders.customer_id%TYPE;
     v_status       sales_orders.status%TYPE;
     v_amount       NUMBER;
+    v_invoice_id      invoices.invoice_id%TYPE;
+    v_invoice_number  invoices.invoice_number%TYPE;
   BEGIN
     BEGIN
       SELECT order_id, customer_id, status
@@ -197,7 +199,14 @@ CREATE OR REPLACE PACKAGE BODY order_api AS
     -- Payment is due 30 days after the invoice date
     INSERT INTO invoices (invoice_number, order_id, customer_id, due_date, amount)
     VALUES ('INV-' || invoice_number_seq.NEXTVAL, v_order_id, v_customer_id,
-            TRUNC(SYSDATE) + 30, v_amount);
+            TRUNC(SYSDATE) + 30, v_amount)
+    RETURNING invoice_id, invoice_number INTO v_invoice_id, v_invoice_number;
+
+    -- Debit Accounts Receivable, credit Sales Revenue (an empty invoice has nothing to post)
+    IF v_amount > 0 THEN
+      gl_api.post_simple('Invoice ' || v_invoice_number, 'INVOICE', v_invoice_id,
+                         '1100', '4000', v_amount);
+    END IF;
 
     UPDATE sales_orders SET status = 'INVOICED' WHERE order_id = v_order_id;
     p_status := 'INVOICED';
