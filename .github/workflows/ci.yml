@@ -95,6 +95,10 @@ jobs:
           code=$(pay INV-5001 1); echo "Paying a paid invoice returned HTTP $code"; test "$code" = 409
           curl -fsS $api/api/orders | grep '"status":"CLOSED"'
 
+      - name: Check the chart of accounts
+        run: |
+          curl -fsS http://localhost:8080/api/ledger/accounts | grep '"accountCode":"4000"'
+
       - name: Show logs on failure
         if: failure()
         run: docker compose logs
