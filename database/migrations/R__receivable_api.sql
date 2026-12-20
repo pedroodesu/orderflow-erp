@@ -22,6 +22,7 @@ CREATE OR REPLACE PACKAGE BODY receivable_api AS
     v_total       invoices.amount%TYPE;
     v_status      invoices.status%TYPE;
     v_paid        NUMBER;
+    v_payment_id  payments.payment_id%TYPE;
   BEGIN
     -- Locking the invoice makes two payments wait for each other
     BEGIN
@@ -52,7 +53,13 @@ CREATE OR REPLACE PACKAGE BODY receivable_api AS
       raise_application_error(-20004, 'Payment exceeds the invoice balance');
     END IF;
 
-    INSERT INTO payments (invoice_id, amount) VALUES (v_invoice_id, p_amount);
+    INSERT INTO payments (invoice_id, amount)
+    VALUES (v_invoice_id, p_amount)
+    RETURNING payment_id INTO v_payment_id;
+
+    -- Debit Cash, credit Accounts Receivable
+    gl_api.post_simple('Payment for invoice ' || p_invoice_number, 'PAYMENT', v_payment_id,
+                       '1200', '1100', p_amount);
 
     v_paid := v_paid + p_amount;
     p_status := CASE WHEN v_paid = v_total THEN 'PAID' ELSE 'PARTIALLY_PAID' END;
