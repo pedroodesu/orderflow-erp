@@ -99,6 +99,15 @@ jobs:
         run: |
           curl -fsS http://localhost:8080/api/ledger/accounts | grep '"accountCode":"4000"'
 
+      - name: Check the journal entries
+        run: |
+          entries=$(curl -fsS http://localhost:8080/api/ledger/entries)
+          # One invoice and two payments produce three entries of two lines each
+          echo "$entries" | jq -e 'length == 6'
+          # Double entry: total debits equal total credits
+          echo "$entries" | jq -e '([.[].debit] | add) == ([.[].credit] | add)'
+          echo "$entries" | jq -e 'map(select(.sourceType == "INVOICE")) | length == 2'
+
       - name: Show logs on failure
         if: failure()
         run: docker compose logs
