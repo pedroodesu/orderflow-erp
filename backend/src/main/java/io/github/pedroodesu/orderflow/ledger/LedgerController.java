@@ -16,10 +16,31 @@ public class LedgerController {
              ORDER BY account_code
             """;
 
+    // One row per journal line, in posting order
+    private static final String FIND_ENTRIES = """
+            SELECT e.entry_number,
+                   e.entry_date,
+                   e.description,
+                   e.source_type,
+                   a.account_code,
+                   a.name AS account_name,
+                   l.debit,
+                   l.credit
+              FROM gl_journal_entries e
+              JOIN gl_journal_lines l ON l.entry_id = e.entry_id
+              JOIN gl_accounts a ON a.account_id = l.account_id
+             ORDER BY e.entry_id, l.line_number
+            """;
+
     private final JdbcClient jdbc;
 
     public LedgerController(JdbcClient jdbc) {
         this.jdbc = jdbc;
+    }
+
+    @GetMapping("/api/ledger/entries")
+    public List<JournalLine> entries() {
+        return jdbc.sql(FIND_ENTRIES).query(JournalLine.class).list();
     }
 
     @GetMapping("/api/ledger/accounts")
