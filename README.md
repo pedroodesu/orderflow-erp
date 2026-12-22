@@ -13,11 +13,16 @@ Planned: a Thymeleaf web interface.
 ## Highlights
 
 - **Business rules in PL/SQL:** credit check, stock reservation, shipping,
-  invoicing and payments live in the database, with row locks that stop
-  concurrent operations from using the same credit, stock or invoice balance.
+  invoicing, payments and ledger postings live in the database, with row locks
+  that stop concurrent operations from using the same credit, stock or invoice
+  balance.
+- **Double-entry general ledger:** every invoice and payment posts a balanced
+  journal entry automatically. The journal is append-only.
+- **Financial reports:** trial balance, receivables aging and a reconciliation
+  between the ledger and the invoices.
 - **Versioned database:** every change is a Flyway migration.
 - **Tested on a real Oracle:** CI starts the whole stack and runs the full
-  order flow, from the order to the payment, on every pull request.
+  flow, from the order to the reports, on every pull request.
 
 ## Order lifecycle
 
@@ -123,16 +128,21 @@ cd backend
 
 ## API
 
-| Method | Path                                     | Description                                   |
-|--------|------------------------------------------|-----------------------------------------------|
-| GET    | `/api/orders`                            | Lists sales orders with totals                |
-| POST   | `/api/orders`                            | Creates a sales order                         |
-| POST   | `/api/orders/{orderNumber}/book`         | Checks credit and stock, then books the order |
-| POST   | `/api/orders/{orderNumber}/ship`         | Ships a booked order and updates the stock    |
-| POST   | `/api/orders/{orderNumber}/invoice`      | Invoices a shipped order                      |
-| GET    | `/api/invoices`                          | Lists invoices with paid amount and balance   |
-| POST   | `/api/invoices/{invoiceNumber}/payments` | Applies a customer payment to an invoice      |
-| GET    | `/api/products`                          | Shows stock, reserved and available quantity  |
+| Method | Path                                          | Description                                     |
+|--------|-----------------------------------------------|-------------------------------------------------|
+| GET    | `/api/orders`                                 | Lists sales orders with totals                  |
+| POST   | `/api/orders`                                 | Creates a sales order                           |
+| POST   | `/api/orders/{orderNumber}/book`              | Checks credit and stock, then books the order   |
+| POST   | `/api/orders/{orderNumber}/ship`              | Ships a booked order and updates the stock      |
+| POST   | `/api/orders/{orderNumber}/invoice`           | Invoices a shipped order                        |
+| GET    | `/api/invoices`                               | Lists invoices with paid amount and balance     |
+| POST   | `/api/invoices/{invoiceNumber}/payments`      | Applies a customer payment to an invoice        |
+| GET    | `/api/products`                               | Shows stock, reserved and available quantity    |
+| GET    | `/api/ledger/accounts`                        | Lists the chart of accounts                     |
+| GET    | `/api/ledger/entries`                         | Lists the journal lines                         |
+| GET    | `/api/reports/trial-balance`                  | Trial balance, with a check that it is balanced |
+| GET    | `/api/reports/receivables-aging?asOf=DATE`    | Open invoice balance by age (default: today)    |
+| GET    | `/api/reports/receivables-reconciliation`     | Compares the ledger with the open invoices      |
 
 Run the whole flow (in a second terminal). Create an order:
 
@@ -166,6 +176,8 @@ Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/invoices/INV-5001/
 ```
 
 The invoice becomes `PARTIALLY_PAID`. Paying the rest makes it `PAID` and closes the order.
+Then look at the ledger at <http://localhost:8080/api/ledger/entries> and the reports at
+<http://localhost:8080/api/reports/trial-balance>.
 
 ### Business rules
 
@@ -187,6 +199,34 @@ The invoice becomes `PARTIALLY_PAID`. Paying the rest makes it `PAID` and closes
 | `400` | Unknown or inactive customer or product, invalid data, or a payment above the balance |
 | `404` | Order or invoice not found |
 | `409` | The order or invoice is not in a status that allows the action |
+
+### General ledger
+
+Every business event that moves money posts a journal entry in the same
+transaction, so the ledger can never disagree with the documents.
+
+| Event | Debit | Credit |
+|-------|-------|--------|
+| Invoice | `1100` Accounts Receivable | `4000` Sales Revenue |
+| Payment | `1200` Cash | `1100` Accounts Receivable |
+
+- **Double entry:** an entry needs at least two lines, and total debits must
+  equal total credits. Otherwise nothing is saved.
+- **Append-only:** triggers block updating or deleting journal entries and
+  lines. A mistake is corrected with a new entry.
+- **One entry per document:** an invoice or a payment can produce only one entry.
+
+### Reports
+
+- **Trial balance:** every account with its debit and credit totals and its
+  balance (debit side for assets and expenses, credit side for the rest). The
+  report states whether total debits equal total credits.
+- **Receivables aging:** the open balance of each customer, grouped as not yet
+  due, 1-30, 31-60, 61-90 and over 90 days late. Use `asOf=YYYY-MM-DD` to see
+  another date.
+- **Receivables reconciliation:** compares the Accounts Receivable balance of
+  the ledger with the open balance of the invoices. A difference means that
+  something was posted wrongly.
 
 **Sample data:** customers `CUST-001` (limit 50,000) and `CUST-002` (limit 10,000);
 products `SKU-100` (1,250.00) and `SKU-200` (320.50), each with 100 units in stock.
@@ -213,6 +253,8 @@ erDiagram
   SALES_ORDERS ||--o| INVOICES : "is billed by"
   CUSTOMERS ||--o{ INVOICES : receives
   INVOICES ||--o{ PAYMENTS : "is paid by"
+  GL_JOURNAL_ENTRIES ||--|{ GL_JOURNAL_LINES : has
+  GL_ACCOUNTS ||--o{ GL_JOURNAL_LINES : "is posted to"
 ```
 
 ## Troubleshooting
@@ -245,6 +287,13 @@ Restart-Service OracleOraDB23Home1TNSListener
 
 `LocalSystem` has broad privileges, so do not do this on a production server.
 
+## Contributing
+
+Every change goes through a pull request, and the CI must be green before it
+is merged. Use a branch named after the change type (`feat/`, `fix/`, `ci/`,
+`chore/`, `docs/`) and conventional commit messages. Migrations that were
+already applied are never edited: add a new one.
+
 ## Roadmap
 
 - [x] Project structure and database environment
@@ -254,8 +303,8 @@ Restart-Service OracleOraDB23Home1TNSListener
 - [x] Inventory reservation (PL/SQL)
 - [x] Shipping and invoicing (PL/SQL)
 - [x] Customer payments and accounts receivable (PL/SQL)
-- [ ] General ledger: double-entry journal entries for invoices and payments (PL/SQL)
-- [ ] Financial reports: trial balance and receivables aging
+- [x] General ledger: double-entry journal entries for invoices and payments (PL/SQL)
+- [x] Financial reports: trial balance, receivables aging and reconciliation
 - [ ] Web interface (Thymeleaf)
 - [ ] Authentication and roles
 - [ ] API documentation (OpenAPI)
