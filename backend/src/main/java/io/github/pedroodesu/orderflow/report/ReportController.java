@@ -4,6 +4,9 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -12,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Financial reports. They only read data. */
+@Tag(name = "Reports", description = "Trial balance, receivables aging and reconciliation")
 @RestController
 @RequestMapping("/api/reports")
 public class ReportController {
@@ -80,12 +84,14 @@ public class ReportController {
         this.jdbc = jdbc;
     }
 
+    @Operation(summary = "Trial balance, with a check that debits equal credits")
     @GetMapping("/trial-balance")
     public TrialBalance trialBalance() {
         return TrialBalance.of(jdbc.sql(TRIAL_BALANCE).query(TrialBalanceLine.class).list());
     }
 
     /** Open invoices by age. The date defaults to today. */
+    @Operation(summary = "Open invoice balance by age (asOf defaults to today)")
     @GetMapping("/receivables-aging")
     public List<AgingRow> receivablesAging(
             @RequestParam(required = false)
@@ -104,6 +110,7 @@ public class ReportController {
                 .list();
     }
 
+    @Operation(summary = "Compares the ledger receivables balance with the open invoices")
     @GetMapping("/receivables-reconciliation")
     public ReceivablesReconciliation receivablesReconciliation() {
         BigDecimal ledger = jdbc.sql(LEDGER_RECEIVABLES).query(BigDecimal.class).single();

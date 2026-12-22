@@ -5,6 +5,9 @@ import java.util.Map;
 
 import jakarta.validation.Valid;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -15,6 +18,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Invoices and the payments received for them. */
+@Tag(name = "Invoices", description = "Invoices and customer payments (accounts receivable)")
 @RestController
 public class InvoiceController {
 
@@ -46,11 +50,13 @@ public class InvoiceController {
         this.service = service;
     }
 
+    @Operation(summary = "Lists invoices with paid amount and balance")
     @GetMapping("/api/invoices")
     public List<InvoiceSummary> list() {
         return jdbc.sql(FIND_ALL).query(InvoiceSummary.class).list();
     }
 
+    @Operation(summary = "Applies a customer payment to an invoice")
     @PostMapping("/api/invoices/{invoiceNumber}/payments")
     @ResponseStatus(HttpStatus.CREATED)
     public Map<String, String> pay(

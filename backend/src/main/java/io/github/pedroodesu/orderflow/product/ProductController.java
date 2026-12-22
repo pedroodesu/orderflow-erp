@@ -2,11 +2,15 @@ package io.github.pedroodesu.orderflow.product;
 
 import java.util.List;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Read-only view of product stock. */
+@Tag(name = "Products", description = "Product stock")
 @RestController
 public class ProductController {
 
@@ -26,6 +30,7 @@ public class ProductController {
         this.jdbc = jdbc;
     }
 
+    @Operation(summary = "Shows stock, reserved and available quantity")
     @GetMapping("/api/products")
     public List<ProductStock> list() {
         return jdbc.sql(FIND_ALL).query(ProductStock.class).list();
