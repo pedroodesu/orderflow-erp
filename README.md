@@ -5,10 +5,10 @@
 A learning ERP that implements the Order-to-Cash process on Oracle Database,
 inspired by Oracle E-Business Suite. Not affiliated with Oracle.
 
-**Stack:** Java 21, Spring Boot, Oracle SQL and PL/SQL, Flyway, Docker, GitHub Actions.
+**Stack:** Java 21, Spring Boot, Oracle SQL and PL/SQL, Flyway, OpenAPI, Docker, GitHub Actions.
 Planned: a Thymeleaf web interface.
 
-![Sales orders with DRAFT, BOOKED and ON_HOLD statuses](docs/orders-api.png)
+![Interactive API documentation in Swagger UI](docs/swagger-ui.png)
 
 ## Highlights
 
@@ -20,6 +20,8 @@ Planned: a Thymeleaf web interface.
   journal entry automatically. The journal is append-only.
 - **Financial reports:** trial balance, receivables aging and a reconciliation
   between the ledger and the invoices.
+- **Interactive API documentation:** OpenAPI and Swagger UI, to try every
+  endpoint from the browser.
 - **Versioned database:** every change is a Flyway migration.
 - **Tested on a real Oracle:** CI starts the whole stack and runs the full
   flow, from the order to the reports, on every pull request.
@@ -59,7 +61,8 @@ git clone https://github.com/pedroodesu/orderflow-erp.git
 cd orderflow-erp
 ```
 
-Choose one option, then open <http://localhost:8080/api/orders>.
+Choose one option, then open the API documentation at
+<http://localhost:8080/swagger-ui.html>.
 
 ### Option A: Docker
 
@@ -128,6 +131,11 @@ cd backend
 
 ## API
 
+The easiest way to explore the API is **Swagger UI**, at
+<http://localhost:8080/swagger-ui.html>: open an endpoint, click **Try it out**
+and then **Execute**. The OpenAPI document is available at
+<http://localhost:8080/v3/api-docs>.
+
 | Method | Path                                          | Description                                     |
 |--------|-----------------------------------------------|-------------------------------------------------|
 | GET    | `/api/orders`                                 | Lists sales orders with totals                  |
@@ -144,7 +152,7 @@ cd backend
 | GET    | `/api/reports/receivables-aging?asOf=DATE`    | Open invoice balance by age (default: today)    |
 | GET    | `/api/reports/receivables-reconciliation`     | Compares the ledger with the open invoices      |
 
-Run the whole flow (in a second terminal). Create an order:
+To run the whole flow from the terminal instead, create an order (in a second terminal):
 
 ```powershell
 $order = Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/orders -ContentType "application/json" -Body '{"customerCode":"CUST-001","lines":[{"sku":"SKU-200","quantity":2}]}'
@@ -265,7 +273,7 @@ erDiagram
 | `.\mvnw.cmd` is not recognized | Run it from the `backend` folder. |
 | `ORA-01005` or `ORA-01017` | Check `FLYWAY_PASSWORD` / `DB_PASSWORD` and the user's password. |
 | `404`, `405` or `500` on a new endpoint | Apply the new migrations (step 3) and restart the API: an old version may still be running. |
-| `curl.exe` with a JSON body fails in Windows PowerShell 5 | Use `Invoke-RestMethod` as shown above, which handles the quotes. |
+| `curl.exe` with a JSON body fails in Windows PowerShell 5 | Use `Invoke-RestMethod` as shown above, or Swagger UI. |
 | Port 8080 is already in use | Stop the other API window, or run `$env:SERVER_PORT = "8081"` before starting (Docker: set `API_PORT=8081` in `.env`). |
 | `Expand-Archive` fails on the Flyway zip | The download is incomplete. Download it again. |
 | Maven returns `429 Too Many Requests` | Temporary rate limit. Retry in a few minutes. |
@@ -305,9 +313,9 @@ already applied are never edited: add a new one.
 - [x] Customer payments and accounts receivable (PL/SQL)
 - [x] General ledger: double-entry journal entries for invoices and payments (PL/SQL)
 - [x] Financial reports: trial balance, receivables aging and reconciliation
-- [ ] Web interface (Thymeleaf)
+- [x] API documentation (OpenAPI and Swagger UI)
 - [ ] Authentication and roles
-- [ ] API documentation (OpenAPI)
+- [ ] Web interface (Thymeleaf)
 - [ ] Cloud deployment guide (Oracle Autonomous Database)
 
 ## License

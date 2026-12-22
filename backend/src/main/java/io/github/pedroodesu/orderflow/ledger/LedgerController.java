@@ -2,11 +2,15 @@ package io.github.pedroodesu.orderflow.ledger;
 
 import java.util.List;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Read-only view of the general ledger. */
+@Tag(name = "Ledger", description = "Chart of accounts and double-entry journal")
 @RestController
 public class LedgerController {
 
@@ -38,11 +42,13 @@ public class LedgerController {
         this.jdbc = jdbc;
     }
 
+    @Operation(summary = "Lists the journal lines")
     @GetMapping("/api/ledger/entries")
     public List<JournalLine> entries() {
         return jdbc.sql(FIND_ENTRIES).query(JournalLine.class).list();
     }
 
+    @Operation(summary = "Lists the chart of accounts")
     @GetMapping("/api/ledger/accounts")
     public List<GlAccount> accounts() {
         return jdbc.sql(FIND_ACCOUNTS).query(GlAccount.class).list();

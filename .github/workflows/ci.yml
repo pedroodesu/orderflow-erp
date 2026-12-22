@@ -128,6 +128,13 @@ jobs:
 
           curl -fsS $api/api/reports/receivables-reconciliation | jq -e '.reconciled == true and .ledgerBalance == 641'
 
+      - name: Check the API documentation
+        run: |
+          docs=$(curl -fsS http://localhost:8080/v3/api-docs)
+          echo "$docs" | jq -e '.info.title == "OrderFlow ERP API"'
+          echo "$docs" | jq -e '.paths | has("/api/orders") and has("/api/reports/trial-balance")'
+          curl -fsS http://localhost:8080/swagger-ui/index.html | grep -i "swagger"
+
       - name: Show logs on failure
         if: failure()
         run: docker compose logs
