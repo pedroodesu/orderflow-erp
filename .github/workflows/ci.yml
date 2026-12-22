@@ -108,6 +108,26 @@ jobs:
           echo "$entries" | jq -e '([.[].debit] | add) == ([.[].credit] | add)'
           echo "$entries" | jq -e 'map(select(.sourceType == "INVOICE")) | length == 2'
 
+      - name: Check the financial reports
+        run: |
+          api=http://localhost:8080
+          # Issue one more invoice so there is an open balance to report
+          curl -fsS -X POST $api/api/orders/SO-2001/book | grep BOOKED
+          curl -fsS -X POST $api/api/orders/SO-2001/ship | grep SHIPPED
+          curl -fsS -X POST $api/api/orders/SO-2001/invoice | grep INVOICED
+
+          trial=$(curl -fsS $api/api/reports/trial-balance)
+          echo "$trial" | jq -e '.balanced == true'
+          echo "$trial" | jq -e '.totalDebit == 10641'
+          echo "$trial" | jq -e '.accounts[] | select(.accountCode == "1100") | .balance == 641'
+
+          today=$(date +%F)
+          later=$(date -d '+45 days' +%F)
+          curl -fsS "$api/api/reports/receivables-aging?asOf=$today" | jq -e '.[0].currentAmount == 641'
+          curl -fsS "$api/api/reports/receivables-aging?asOf=$later" | jq -e '.[0].days1To30 == 641'
+
+          curl -fsS $api/api/reports/receivables-reconciliation | jq -e '.reconciled == true and .ledgerBalance == 641'
+
       - name: Show logs on failure
         if: failure()
         run: docker compose logs
