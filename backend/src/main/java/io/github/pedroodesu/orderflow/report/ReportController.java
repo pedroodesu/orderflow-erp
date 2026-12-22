@@ -36,6 +36,8 @@ public class ReportController {
 
     // Only invoices issued up to the date count, and only payments received up to it.
     // days_late is negative while the invoice is not yet due.
+    // The date is cast to DATE because the driver sends a timestamp, and a
+    // timestamp minus a date is an interval, not a number of days.
     private static final String AGING = """
             SELECT c.name AS customer_name,
                    NVL(SUM(CASE WHEN d.days_late <= 0 THEN d.balance END), 0) AS current_amount,
@@ -46,13 +48,13 @@ public class ReportController {
                    SUM(d.balance) AS total
               FROM (SELECT i.customer_id,
                            i.amount - NVL(p.paid, 0) AS balance,
-                           :asOf - TRUNC(i.due_date) AS days_late
+                           CAST(:asOf AS DATE) - TRUNC(i.due_date) AS days_late
                       FROM invoices i
                       LEFT JOIN (SELECT invoice_id, SUM(amount) AS paid
                                    FROM payments
-                                  WHERE TRUNC(payment_date) <= :asOf
+                                  WHERE TRUNC(payment_date) <= CAST(:asOf AS DATE)
                                   GROUP BY invoice_id) p ON p.invoice_id = i.invoice_id
-                     WHERE TRUNC(i.invoice_date) <= :asOf) d
+                     WHERE TRUNC(i.invoice_date) <= CAST(:asOf AS DATE)) d
               JOIN customers c ON c.customer_id = d.customer_id
              WHERE d.balance > 0
              GROUP BY c.name
