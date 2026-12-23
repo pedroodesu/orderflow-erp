@@ -39,69 +39,76 @@ jobs:
       - name: Start the whole stack
         run: docker compose up -d --build
 
+      - name: Log in as admin
+        run: |
+          token=$(curl -fsS --retry 60 --retry-delay 5 --retry-all-errors -X POST -H "Content-Type: application/json" -d '{"username":"admin","password":"OrderFlow#Demo1"}' http://localhost:8080/api/auth/login | jq -r .token)
+          test -n "$token" -a "$token" != "null"
+          echo "::add-mask::$token"
+          echo "AUTH=Authorization: Bearer $token" >> "$GITHUB_ENV"
+
       - name: Call the API and check the sample order
         run: |
-          curl -fsS --retry 60 --retry-delay 5 --retry-all-errors http://localhost:8080/api/orders | grep SO-1001
+          curl -fsS -H "$AUTH" --retry 60 --retry-delay 5 --retry-all-errors http://localhost:8080/api/orders | grep SO-1001
 
       - name: Create an order through the API
         run: |
-          curl -fsS -X POST -H "Content-Type: application/json" \
+          curl -fsS -H "$AUTH" -X POST -H "Content-Type: application/json" \
             -d '{"customerCode":"CUST-001","lines":[{"sku":"SKU-200","quantity":2}]}' \
             http://localhost:8080/api/orders | grep SO-2001
 
       - name: Check the PL/SQL credit rule
         run: |
           api=http://localhost:8080/api/orders
-          curl -fsS -X POST $api/SO-1001/book | grep BOOKED
-          curl -fsS -X POST -H "Content-Type: application/json" \
+          curl -fsS -H "$AUTH" -X POST $api/SO-1001/book | grep BOOKED
+          curl -fsS -H "$AUTH" -X POST -H "Content-Type: application/json" \
             -d '{"customerCode":"CUST-002","lines":[{"sku":"SKU-100","quantity":10}]}' \
             $api | grep SO-2002
-          curl -fsS -X POST $api/SO-2002/book | grep ON_HOLD
+          curl -fsS -H "$AUTH" -X POST $api/SO-2002/book | grep ON_HOLD
 
       - name: Check the stock reservation
         run: |
           api=http://localhost:8080/api/orders
-          curl -fsS -X POST -H "Content-Type: application/json" \
+          curl -fsS -H "$AUTH" -X POST -H "Content-Type: application/json" \
             -d '{"customerCode":"CUST-001","lines":[{"sku":"SKU-200","quantity":101}]}' \
             $api | grep SO-2003
-          curl -fsS -X POST $api/SO-2003/book | grep ON_HOLD
-          curl -fsS http://localhost:8080/api/products | grep '"reservedQuantity":4'
+          curl -fsS -H "$AUTH" -X POST $api/SO-2003/book | grep ON_HOLD
+          curl -fsS -H "$AUTH" http://localhost:8080/api/products | grep '"reservedQuantity":4'
 
       - name: Check shipping and invoicing
         run: |
           api=http://localhost:8080/api/orders
-          curl -fsS -X POST $api/SO-1001/ship | grep SHIPPED
-          curl -fsS http://localhost:8080/api/products | grep '"stockQuantity":96'
-          curl -fsS -X POST $api/SO-1001/invoice | grep INVOICED
-          curl -fsS http://localhost:8080/api/invoices | grep INV-5001
+          curl -fsS -H "$AUTH" -X POST $api/SO-1001/ship | grep SHIPPED
+          curl -fsS -H "$AUTH" http://localhost:8080/api/products | grep '"stockQuantity":96'
+          curl -fsS -H "$AUTH" -X POST $api/SO-1001/invoice | grep INVOICED
+          curl -fsS -H "$AUTH" http://localhost:8080/api/invoices | grep INV-5001
           # An order that is not booked cannot be shipped
-          code=$(curl -s -o /dev/null -w "%{http_code}" -X POST $api/SO-2002/ship)
+          code=$(curl -s -H "$AUTH" -o /dev/null -w "%{http_code}" -X POST $api/SO-2002/ship)
           echo "Shipping an ON_HOLD order returned HTTP $code"
           test "$code" = 409
           # An unknown order is not found
-          code=$(curl -s -o /dev/null -w "%{http_code}" -X POST $api/SO-9999/ship)
+          code=$(curl -s -H "$AUTH" -o /dev/null -w "%{http_code}" -X POST $api/SO-9999/ship)
           echo "Shipping an unknown order returned HTTP $code"
           test "$code" = 404
 
       - name: Check payments and accounts receivable
         run: |
           api=http://localhost:8080
-          pay() { curl -s -o /dev/null -w "%{http_code}" -X POST -H "Content-Type: application/json" -d "{\"amount\": $2}" $api/api/invoices/$1/payments; }
-          curl -fsS -X POST -H "Content-Type: application/json" -d '{"amount": 2000}' $api/api/invoices/INV-5001/payments | grep PARTIALLY_PAID
-          curl -fsS $api/api/invoices | grep '"balance":3000'
+          pay() { curl -s -H "$AUTH" -o /dev/null -w "%{http_code}" -X POST -H "Content-Type: application/json" -d "{\"amount\": $2}" $api/api/invoices/$1/payments; }
+          curl -fsS -H "$AUTH" -X POST -H "Content-Type: application/json" -d '{"amount": 2000}' $api/api/invoices/INV-5001/payments | grep PARTIALLY_PAID
+          curl -fsS -H "$AUTH" $api/api/invoices | grep '"balance":3000'
           code=$(pay INV-5001 9999); echo "Overpayment returned HTTP $code"; test "$code" = 400
           code=$(pay INV-9999 10); echo "Unknown invoice returned HTTP $code"; test "$code" = 404
-          curl -fsS -X POST -H "Content-Type: application/json" -d '{"amount": 3000}' $api/api/invoices/INV-5001/payments | grep '"PAID"'
+          curl -fsS -H "$AUTH" -X POST -H "Content-Type: application/json" -d '{"amount": 3000}' $api/api/invoices/INV-5001/payments | grep '"PAID"'
           code=$(pay INV-5001 1); echo "Paying a paid invoice returned HTTP $code"; test "$code" = 409
-          curl -fsS $api/api/orders | grep '"status":"CLOSED"'
+          curl -fsS -H "$AUTH" $api/api/orders | grep '"status":"CLOSED"'
 
       - name: Check the chart of accounts
         run: |
-          curl -fsS http://localhost:8080/api/ledger/accounts | grep '"accountCode":"4000"'
+          curl -fsS -H "$AUTH" http://localhost:8080/api/ledger/accounts | grep '"accountCode":"4000"'
 
       - name: Check the journal entries
         run: |
-          entries=$(curl -fsS http://localhost:8080/api/ledger/entries)
+          entries=$(curl -fsS -H "$AUTH" http://localhost:8080/api/ledger/entries)
           # One invoice and two payments produce three entries of two lines each
           echo "$entries" | jq -e 'length == 6'
           # Double entry: total debits equal total credits
@@ -112,28 +119,41 @@ jobs:
         run: |
           api=http://localhost:8080
           # Issue one more invoice so there is an open balance to report
-          curl -fsS -X POST $api/api/orders/SO-2001/book | grep BOOKED
-          curl -fsS -X POST $api/api/orders/SO-2001/ship | grep SHIPPED
-          curl -fsS -X POST $api/api/orders/SO-2001/invoice | grep INVOICED
+          curl -fsS -H "$AUTH" -X POST $api/api/orders/SO-2001/book | grep BOOKED
+          curl -fsS -H "$AUTH" -X POST $api/api/orders/SO-2001/ship | grep SHIPPED
+          curl -fsS -H "$AUTH" -X POST $api/api/orders/SO-2001/invoice | grep INVOICED
 
-          trial=$(curl -fsS $api/api/reports/trial-balance)
+          trial=$(curl -fsS -H "$AUTH" $api/api/reports/trial-balance)
           echo "$trial" | jq -e '.balanced == true'
           echo "$trial" | jq -e '.totalDebit == 10641'
           echo "$trial" | jq -e '.accounts[] | select(.accountCode == "1100") | .balance == 641'
 
           today=$(date +%F)
           later=$(date -d '+45 days' +%F)
-          curl -fsS "$api/api/reports/receivables-aging?asOf=$today" | jq -e '.[0].currentAmount == 641'
-          curl -fsS "$api/api/reports/receivables-aging?asOf=$later" | jq -e '.[0].days1To30 == 641'
+          curl -fsS -H "$AUTH" "$api/api/reports/receivables-aging?asOf=$today" | jq -e '.[0].currentAmount == 641'
+          curl -fsS -H "$AUTH" "$api/api/reports/receivables-aging?asOf=$later" | jq -e '.[0].days1To30 == 641'
 
-          curl -fsS $api/api/reports/receivables-reconciliation | jq -e '.reconciled == true and .ledgerBalance == 641'
+          curl -fsS -H "$AUTH" $api/api/reports/receivables-reconciliation | jq -e '.reconciled == true and .ledgerBalance == 641'
 
       - name: Check the API documentation
         run: |
-          docs=$(curl -fsS http://localhost:8080/v3/api-docs)
+          docs=$(curl -fsS -H "$AUTH" http://localhost:8080/v3/api-docs)
           echo "$docs" | jq -e '.info.title == "OrderFlow ERP API"'
           echo "$docs" | jq -e '.paths | has("/api/orders") and has("/api/reports/trial-balance")'
-          curl -fsS http://localhost:8080/swagger-ui/index.html | grep -i "swagger"
+          curl -fsS -H "$AUTH" http://localhost:8080/swagger-ui/index.html | grep -i "swagger"
+
+      - name: Check authentication and roles
+        run: |
+          api=http://localhost:8080
+          login() { curl -fsS -X POST -H "Content-Type: application/json" -d "{\"username\":\"$1\",\"password\":\"OrderFlow#Demo1\"}" $api/api/auth/login | jq -r .token; }
+          status() { curl -s -o /dev/null -w "%{http_code}" "$@"; }
+          sales=$(login sales); warehouse=$(login warehouse); auditor=$(login auditor)
+          code=$(status $api/api/orders); echo "No token returned HTTP $code"; test "$code" = 401
+          code=$(status -X POST -H "Content-Type: application/json" -d '{"username":"admin","password":"wrong"}' $api/api/auth/login); echo "Wrong password returned HTTP $code"; test "$code" = 401
+          code=$(status -X POST -H "Authorization: Bearer $sales" $api/api/orders/SO-2003/ship); echo "Sales shipping returned HTTP $code"; test "$code" = 403
+          code=$(status -H "Authorization: Bearer $warehouse" $api/api/ledger/entries); echo "Warehouse reading the ledger returned HTTP $code"; test "$code" = 403
+          code=$(status -H "Authorization: Bearer $auditor" $api/api/reports/trial-balance); echo "Auditor reading a report returned HTTP $code"; test "$code" = 200
+          code=$(status -X POST -H "Content-Type: application/json" -H "Authorization: Bearer $auditor" -d '{"customerCode":"CUST-001","lines":[{"sku":"SKU-200","quantity":1}]}' $api/api/orders); echo "Auditor creating an order returned HTTP $code"; test "$code" = 403
 
       - name: Show logs on failure
         if: failure()

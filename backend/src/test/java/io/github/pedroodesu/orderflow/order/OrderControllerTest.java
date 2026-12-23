@@ -4,6 +4,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -16,11 +17,13 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 /** Tests the web layer alone, so no database is needed. */
 @WebMvcTest(OrderController.class)
+@WithMockUser
 class OrderControllerTest {
 
     @Autowired
@@ -47,7 +50,7 @@ class OrderControllerTest {
     void createsOrder() throws Exception {
         when(service.create(any())).thenReturn("SO-2001");
 
-        mockMvc.perform(post("/api/orders")
+        mockMvc.perform(post("/api/orders").with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"customerCode":"CUST-001","lines":[{"sku":"SKU-100","quantity":1}]}
@@ -60,7 +63,7 @@ class OrderControllerTest {
     void booksOrder() throws Exception {
         when(service.book("SO-1001")).thenReturn("BOOKED");
 
-        mockMvc.perform(post("/api/orders/SO-1001/book"))
+        mockMvc.perform(post("/api/orders/SO-1001/book").with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("BOOKED"));
     }
@@ -69,7 +72,7 @@ class OrderControllerTest {
     void shipsOrder() throws Exception {
         when(service.ship("SO-1001")).thenReturn("SHIPPED");
 
-        mockMvc.perform(post("/api/orders/SO-1001/ship"))
+        mockMvc.perform(post("/api/orders/SO-1001/ship").with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("SHIPPED"));
     }
@@ -78,14 +81,14 @@ class OrderControllerTest {
     void invoicesOrder() throws Exception {
         when(service.invoice("SO-1001")).thenReturn("INVOICED");
 
-        mockMvc.perform(post("/api/orders/SO-1001/invoice"))
+        mockMvc.perform(post("/api/orders/SO-1001/invoice").with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("INVOICED"));
     }
 
     @Test
     void rejectsOrderWithoutLines() throws Exception {
-        mockMvc.perform(post("/api/orders")
+        mockMvc.perform(post("/api/orders").with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"customerCode":"CUST-001","lines":[]}
