@@ -5,7 +5,7 @@
 A learning ERP that implements the Order-to-Cash process on Oracle Database,
 inspired by Oracle E-Business Suite. Not affiliated with Oracle.
 
-**Stack:** Java 21, Spring Boot, Oracle SQL and PL/SQL, Flyway, OpenAPI, Docker, GitHub Actions.
+**Stack:** Java 21, Spring Boot, Spring Security (JWT), Oracle SQL and PL/SQL, Flyway, OpenAPI, Docker, GitHub Actions.
 Planned: a Thymeleaf web interface.
 
 ![Interactive API documentation in Swagger UI](docs/swagger-ui.png)
@@ -20,11 +20,13 @@ Planned: a Thymeleaf web interface.
   journal entry automatically. The journal is append-only.
 - **Financial reports:** trial balance, receivables aging and a reconciliation
   between the ledger and the invoices.
+- **Authentication and roles:** login with signed tokens (JWT) and five roles,
+  each limited to the endpoints it needs.
 - **Interactive API documentation:** OpenAPI and Swagger UI, to try every
   endpoint from the browser.
 - **Versioned database:** every change is a Flyway migration.
 - **Tested on a real Oracle:** CI starts the whole stack and runs the full
-  flow, from the order to the reports, on every pull request.
+  flow, from login to the reports, on every pull request.
 
 ## Order lifecycle
 
@@ -68,7 +70,8 @@ Choose one option, then open the API documentation at
 
 Requires Docker with Compose (on Windows, hardware virtualization must be enabled).
 
-Create your `.env` file and change the passwords in it:
+Create your `.env` file and change the passwords in it. `JWT_SECRET` must have
+at least 32 characters:
 
 ```bash
 cp .env.example .env
@@ -115,7 +118,13 @@ $env:FLYWAY_PASSWORD = [System.Net.NetworkCredential]::new("", (Read-Host "order
 flyway "-url=jdbc:oracle:thin:@//localhost:1521/FREEPDB1" "-user=orderflow" "-locations=filesystem:database/migrations,filesystem:database/seed" migrate
 ```
 
-**4. Start the API** (press `Ctrl+C` to stop):
+**4. Set the token secret** (at least 32 characters; use your own value):
+
+```powershell
+$env:JWT_SECRET = "replace-this-with-your-own-secret-32chars"
+```
+
+**5. Start the API** (press `Ctrl+C` to stop):
 
 ```powershell
 $env:DB_PASSWORD = $env:FLYWAY_PASSWORD
@@ -129,6 +138,39 @@ cd backend
 .\mvnw.cmd spring-boot:run
 ```
 
+## Authentication and roles
+
+Every endpoint except the login and the documentation needs a token. Log in
+with `POST /api/auth/login`, then send the token in the header
+`Authorization: Bearer <token>`.
+
+The migrations create **demo users for local development only**. Their password
+is `OrderFlow#Demo1`. Never keep them in a real environment.
+
+| User        | Role        | Can do                                             |
+|-------------|-------------|----------------------------------------------------|
+| `sales`     | `SALES`     | Create and book orders                             |
+| `warehouse` | `WAREHOUSE` | Ship orders                                        |
+| `finance`   | `FINANCE`   | Invoice orders, receive payments, read the ledger  |
+| `auditor`   | `AUDITOR`   | Read invoices, the ledger and the reports          |
+| `admin`     | `ADMIN`     | Everything                                         |
+
+Every logged-in user can read orders and stock. A request without a valid token
+returns `401`, and a request with a role that is not allowed returns `403`.
+
+In Swagger UI, call `POST /api/auth/login`, copy the `token` value, click
+**Authorize** and paste it.
+
+To use a token from PowerShell:
+
+```powershell
+$login = Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/auth/login -ContentType "application/json" -Body '{"username":"admin","password":"OrderFlow#Demo1"}'
+```
+
+```powershell
+$headers = @{ Authorization = "Bearer $($login.token)" }
+```
+
 ## API
 
 The easiest way to explore the API is **Swagger UI**, at
@@ -138,6 +180,7 @@ and then **Execute**. The OpenAPI document is available at
 
 | Method | Path                                          | Description                                     |
 |--------|-----------------------------------------------|-------------------------------------------------|
+| POST   | `/api/auth/login`                             | Logs in and returns a token                     |
 | GET    | `/api/orders`                                 | Lists sales orders with totals                  |
 | POST   | `/api/orders`                                 | Creates a sales order                           |
 | POST   | `/api/orders/{orderNumber}/book`              | Checks credit and stock, then books the order   |
@@ -152,40 +195,45 @@ and then **Execute**. The OpenAPI document is available at
 | GET    | `/api/reports/receivables-aging?asOf=DATE`    | Open invoice balance by age (default: today)    |
 | GET    | `/api/reports/receivables-reconciliation`     | Compares the ledger with the open invoices      |
 
-To run the whole flow from the terminal instead, create an order (in a second terminal):
+To run the whole flow from the terminal, log in as `admin` (see above) and use
+`-Headers $headers` on every call. Create an order:
 
 ```powershell
-$order = Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/orders -ContentType "application/json" -Body '{"customerCode":"CUST-001","lines":[{"sku":"SKU-200","quantity":2}]}'
+$order = Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/orders -Headers $headers -ContentType "application/json" -Body '{"customerCode":"CUST-001","lines":[{"sku":"SKU-200","quantity":2}]}'
 ```
 
 Book it:
 
 ```powershell
-Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/orders/$($order.orderNumber)/book"
+Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/orders/$($order.orderNumber)/book" -Headers $headers
 ```
 
 Ship it:
 
 ```powershell
-Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/orders/$($order.orderNumber)/ship"
+Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/orders/$($order.orderNumber)/ship" -Headers $headers
 ```
 
 Invoice it:
 
 ```powershell
-Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/orders/$($order.orderNumber)/invoice"
+Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/orders/$($order.orderNumber)/invoice" -Headers $headers
 ```
 
-Open <http://localhost:8080/api/invoices> to find the invoice number, then pay
-part of it (replace `INV-5001` with your invoice number):
+List the invoices to find the invoice number:
 
 ```powershell
-Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/invoices/INV-5001/payments -ContentType "application/json" -Body '{"amount": 100}'
+Invoke-RestMethod -Uri http://localhost:8080/api/invoices -Headers $headers
+```
+
+Pay part of it (replace `INV-5001` with your invoice number):
+
+```powershell
+Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/invoices/INV-5001/payments -Headers $headers -ContentType "application/json" -Body '{"amount": 100}'
 ```
 
 The invoice becomes `PARTIALLY_PAID`. Paying the rest makes it `PAID` and closes the order.
-Then look at the ledger at <http://localhost:8080/api/ledger/entries> and the reports at
-<http://localhost:8080/api/reports/trial-balance>.
+Then look at the ledger (`/api/ledger/entries`) and the reports (`/api/reports/trial-balance`).
 
 ### Business rules
 
@@ -205,6 +253,8 @@ Then look at the ledger at <http://localhost:8080/api/ledger/entries> and the re
 | Error | Meaning |
 |-------|---------|
 | `400` | Unknown or inactive customer or product, invalid data, or a payment above the balance |
+| `401` | Missing, invalid or expired token, or wrong username or password |
+| `403` | The role of the user is not allowed to do this |
 | `404` | Order or invoice not found |
 | `409` | The order or invoice is not in a status that allows the action |
 
@@ -265,12 +315,17 @@ erDiagram
   GL_ACCOUNTS ||--o{ GL_JOURNAL_LINES : "is posted to"
 ```
 
+The `app_users` table holds the login accounts and is not related to the other tables.
+
 ## Troubleshooting
 
 | Problem | Solution |
 |---------|----------|
 | `sqlplus` or `java` is not recognized | Open a new terminal after the installation. |
 | `.\mvnw.cmd` is not recognized | Run it from the `backend` folder. |
+| The API does not start and mentions `JWT_SECRET` | Set `JWT_SECRET` with at least 32 characters (step 4, or in `.env` for Docker). |
+| `401` on every call | Log in again: the token expires after 60 minutes. |
+| `403` on a call | The user's role is not allowed. Log in with the right user (see the roles table). |
 | `ORA-01005` or `ORA-01017` | Check `FLYWAY_PASSWORD` / `DB_PASSWORD` and the user's password. |
 | `404`, `405` or `500` on a new endpoint | Apply the new migrations (step 3) and restart the API: an old version may still be running. |
 | `curl.exe` with a JSON body fails in Windows PowerShell 5 | Use `Invoke-RestMethod` as shown above, or Swagger UI. |
@@ -314,7 +369,8 @@ already applied are never edited: add a new one.
 - [x] General ledger: double-entry journal entries for invoices and payments (PL/SQL)
 - [x] Financial reports: trial balance, receivables aging and reconciliation
 - [x] API documentation (OpenAPI and Swagger UI)
-- [ ] Authentication and roles
+- [x] Authentication and roles (JWT)
+- [ ] Audit of who did what (user on orders, invoices and payments)
 - [ ] Web interface (Thymeleaf)
 - [ ] Cloud deployment guide (Oracle Autonomous Database)
 
