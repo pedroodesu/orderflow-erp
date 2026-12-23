@@ -43,6 +43,7 @@ services:
       DB_URL: jdbc:oracle:thin:@//db:1521/FREEPDB1
       DB_USER: ${APP_USER:-orderflow}
       DB_PASSWORD: ${APP_USER_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
     ports:
       - "${API_PORT:-8080}:8080"
 
