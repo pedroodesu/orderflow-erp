@@ -131,6 +131,11 @@ cd backend
 Pending database migrations are applied automatically on startup, so after a
 `git pull` you only need to restart the API.
 
+## Cloud database
+
+To use Oracle Autonomous Database instead of a local one, see
+[docs/cloud-deployment.md](docs/cloud-deployment.md).
+
 ## Web interface
 
 With the application running, open <http://localhost:8080> and sign in with one
