@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OrderFlow ERP</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&display=swap">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <header>
+    <strong>OrderFlow ERP</strong>
+    <button id="logout" hidden>Sign out</button>
+  </header>
+  <main>
+    <form id="login" hidden>
+      <h1>Sign in</h1>
+      <label>Username <input name="username" autocomplete="username" required></label>
+      <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+      <button>Sign in</button>
+    </form>
+    <p id="message" role="alert"></p>
+    <section id="orders" hidden>
+      <h1>Sales orders</h1>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Order</th><th>Customer</th><th>Date</th><th>Progress</th><th class="amount">Total</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+  <script src="/app.js"></script>
+</body>
+</html>

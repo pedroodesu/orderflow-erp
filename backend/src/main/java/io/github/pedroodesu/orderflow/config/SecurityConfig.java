@@ -76,6 +76,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                         .requestMatchers("/error").permitAll()
+                        // The web page files; the data they show still needs a token
+                        .requestMatchers(HttpMethod.GET, "/", "/index.html", "/app.css", "/app.js").permitAll()
                         // Any logged-in user can read orders and stock
                         .requestMatchers(HttpMethod.GET, "/api/orders", "/api/products").authenticated()
                         // Sales
