@@ -137,8 +137,10 @@ With the application running, open <http://localhost:8080> and sign in with one
 of the demo users below. The first screen lists the sales orders and shows how
 far each one is in the Order-to-Cash process.
 
-Each order also offers its next step (book, ship or invoice), shown only to the
-roles allowed to do it.
+Each order also offers its next step (book, ship, invoice or pay), shown only to
+the roles allowed to do it. Sales users can create new orders (the demo customers
+are `CUST-001` and `CUST-002`). An order stays on hold when the customer's credit
+limit or the available stock is not enough.
 
 ## Authentication and roles
 
@@ -386,7 +388,7 @@ already applied are never edited: add a new one.
 - [x] API documentation (OpenAPI and Swagger UI)
 - [x] Authentication and roles (JWT)
 - [x] Audit trail: who did what
-- [ ] Web interface (sign in, order list and order actions done; payments next)
+- [x] Web interface (sign in, orders, next steps and payments)
 - [ ] Cloud deployment guide (Oracle Autonomous Database)
 
 ## License
