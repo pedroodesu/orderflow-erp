@@ -137,7 +137,7 @@ With the application running, open <http://localhost:8080> and sign in with one
 of the demo users below. The first screen lists the sales orders and shows how
 far each one is in the Order-to-Cash process.
 
-Each order also offers its next step (book, ship, invoice or pay), shown only to
+Each order also offers its next step (book, ship, invoice or pay, plus cancel before shipping), shown only to
 the roles allowed to do it. Sales users can create new orders (the demo customers
 are `CUST-001` and `CUST-002`). An order stays on hold when the customer's credit
 limit or the available stock is not enough.
@@ -153,7 +153,7 @@ is `OrderFlow#Demo1`. Never keep them in a real environment.
 
 | User        | Role        | Can do                                             |
 |-------------|-------------|----------------------------------------------------|
-| `sales`     | `SALES`     | Create and book orders                             |
+| `sales`     | `SALES`     | Create, book and cancel orders                            |
 | `warehouse` | `WAREHOUSE` | Ship orders                                        |
 | `finance`   | `FINANCE`   | Invoice orders, receive payments, read the ledger  |
 | `auditor`   | `AUDITOR`   | Read invoices, the ledger, the reports and the audit trail |
@@ -190,6 +190,7 @@ and then **Execute**. The OpenAPI document is available at
 | GET    | `/api/orders`                                 | Lists sales orders with totals                  |
 | POST   | `/api/orders`                                 | Creates a sales order                           |
 | POST   | `/api/orders/{orderNumber}/book`              | Checks credit and stock, then books the order   |
+| POST   | `/api/orders/{orderNumber}/cancel`            | Cancels an order that has not shipped           |
 | POST   | `/api/orders/{orderNumber}/ship`              | Ships a booked order and updates the stock      |
 | POST   | `/api/orders/{orderNumber}/invoice`           | Invoices a shipped order                        |
 | GET    | `/api/invoices`                               | Lists invoices with paid amount and balance     |
