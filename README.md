@@ -22,6 +22,8 @@ Planned: a Thymeleaf web interface.
   between the ledger and the invoices.
 - **Authentication and roles:** login with signed tokens (JWT) and five roles,
   each limited to the endpoints it needs.
+- **Audit trail:** every change and every login is recorded with the user who
+  did it, in a table that cannot be edited or erased.
 - **Interactive API documentation:** OpenAPI and Swagger UI, to try every
   endpoint from the browser.
 - **Versioned database:** every change is a Flyway migration.
@@ -152,8 +154,10 @@ is `OrderFlow#Demo1`. Never keep them in a real environment.
 | `sales`     | `SALES`     | Create and book orders                             |
 | `warehouse` | `WAREHOUSE` | Ship orders                                        |
 | `finance`   | `FINANCE`   | Invoice orders, receive payments, read the ledger  |
-| `auditor`   | `AUDITOR`   | Read invoices, the ledger and the reports          |
+| `auditor`   | `AUDITOR`   | Read invoices, the ledger, the reports and the audit trail |
 | `admin`     | `ADMIN`     | Everything                                         |
+
+Only `AUDITOR` and `ADMIN` can read the audit trail.
 
 Every logged-in user can read orders and stock. A request without a valid token
 returns `401`, and a request with a role that is not allowed returns `403`.
@@ -194,6 +198,7 @@ and then **Execute**. The OpenAPI document is available at
 | GET    | `/api/reports/trial-balance`                  | Trial balance, with a check that it is balanced |
 | GET    | `/api/reports/receivables-aging?asOf=DATE`    | Open invoice balance by age (default: today)    |
 | GET    | `/api/reports/receivables-reconciliation`     | Compares the ledger with the open invoices      |
+| GET    | `/api/audit?entityType=&entityId=&limit=`     | Lists the audit events, newest first            |
 
 To run the whole flow from the terminal, log in as `admin` (see above) and use
 `-Headers $headers` on every call. Create an order:
@@ -286,6 +291,15 @@ transaction, so the ledger can never disagree with the documents.
   the ledger with the open balance of the invoices. A difference means that
   something was posted wrongly.
 
+### Audit trail
+
+Creating, booking, shipping and invoicing an order, receiving a payment and
+every login (successful or not) add a row to `audit_log` with the user, the
+action, the document and some detail. The row is saved in the same transaction
+as the change it describes, so a failed action leaves no trace. Triggers block
+updating or deleting the rows. Filter by document, for example
+`/api/audit?entityType=ORDER&entityId=SO-1001`.
+
 **Sample data:** customers `CUST-001` (limit 50,000) and `CUST-002` (limit 10,000);
 products `SKU-100` (1,250.00) and `SKU-200` (320.50), each with 100 units in stock.
 
@@ -315,7 +329,9 @@ erDiagram
   GL_ACCOUNTS ||--o{ GL_JOURNAL_LINES : "is posted to"
 ```
 
-The `app_users` table holds the login accounts and is not related to the other tables.
+The `app_users` table (login accounts) and the `audit_log` table (audit trail)
+are not related to the other tables by foreign keys: the audit trail keeps the
+document number as text, so it survives any change to the documents.
 
 ## Troubleshooting
 
@@ -370,7 +386,7 @@ already applied are never edited: add a new one.
 - [x] Financial reports: trial balance, receivables aging and reconciliation
 - [x] API documentation (OpenAPI and Swagger UI)
 - [x] Authentication and roles (JWT)
-- [ ] Audit of who did what (user on orders, invoices and payments)
+- [x] Audit trail: who did what
 - [ ] Web interface (Thymeleaf)
 - [ ] Cloud deployment guide (Oracle Autonomous Database)
 
