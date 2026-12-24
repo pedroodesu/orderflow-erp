@@ -89,6 +89,9 @@ public class SecurityConfig {
                                 .hasAnyRole("FINANCE", "ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/invoices", "/api/ledger/**", "/api/reports/**")
                                 .hasAnyRole("FINANCE", "AUDITOR", "ADMIN")
+                        // The audit trail
+                        .requestMatchers(HttpMethod.GET, "/api/audit")
+                                .hasAnyRole("AUDITOR", "ADMIN")
                         // Anything else still needs a valid login
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2

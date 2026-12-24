@@ -1,5 +1,7 @@
 package io.github.pedroodesu.orderflow.auth;
 
+import io.github.pedroodesu.orderflow.audit.AuditService;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -23,13 +25,16 @@ public class AuthService {
     private final JdbcClient jdbc;
     private final PasswordEncoder encoder;
     private final TokenService tokens;
+    private final AuditService audit;
     // Compared when the user does not exist, so the response time does not reveal it
     private final String dummyHash;
 
-    public AuthService(JdbcClient jdbc, PasswordEncoder encoder, TokenService tokens) {
+    public AuthService(JdbcClient jdbc, PasswordEncoder encoder, TokenService tokens,
+                       AuditService audit) {
         this.jdbc = jdbc;
         this.encoder = encoder;
         this.tokens = tokens;
+        this.audit = audit;
         this.dummyHash = encoder.encode("not-a-real-password");
     }
 
@@ -45,8 +50,10 @@ public class AuthService {
 
         // The same answer for an unknown user and a wrong password
         if (account == null || !matches) {
+            audit.recordAs(username, "LOGIN_FAILED", "USER", username, "");
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid username or password");
         }
+        audit.recordAs(username, "LOGIN_SUCCESS", "USER", username, "Role " + account.role());
         return tokens.issue(username, account.role());
     }
 }
