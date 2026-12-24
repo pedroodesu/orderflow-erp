@@ -180,10 +180,12 @@ jobs:
           before=$(reserved)
           order=$(curl -fsS -H "$AUTH" -X POST -H "Content-Type: application/json" -d '{"customerCode":"CUST-001","lines":[{"sku":"SKU-200","quantity":1}]}' $api/orders | jq -r .orderNumber)
           curl -fsS -H "$AUTH" -X POST $api/orders/$order/book | grep BOOKED
-          curl -fsS -H "$AUTH" -X POST $api/orders/$order/cancel | grep CANCELLED
+          cancel() { curl -s -H "$AUTH" -X POST -H "Content-Type: application/json" -d "$1" "${@:2}" $api/orders/$order/cancel; }
+          code=$(cancel '{"reason":""}' -o /dev/null -w "%{http_code}"); echo "Cancelling without a reason returned HTTP $code"; test "$code" = 400
+          cancel '{"reason":"Customer gave up"}' | grep CANCELLED
           # The reservation is released
           test "$(reserved)" = "$before"
-          code=$(curl -s -o /dev/null -w "%{http_code}" -H "$AUTH" -X POST $api/orders/$order/cancel); echo "Cancelling twice returned HTTP $code"; test "$code" = 409
+          code=$(cancel '{"reason":"Again"}' -o /dev/null -w "%{http_code}"); echo "Cancelling twice returned HTTP $code"; test "$code" = 409
 
       - name: Show logs on failure
         if: failure()
