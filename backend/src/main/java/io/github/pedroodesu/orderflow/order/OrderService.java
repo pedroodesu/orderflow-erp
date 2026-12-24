@@ -3,6 +3,8 @@ package io.github.pedroodesu.orderflow.order;
 import java.sql.SQLException;
 import java.util.function.Function;
 
+import io.github.pedroodesu.orderflow.audit.AuditService;
+
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -14,9 +16,11 @@ import org.springframework.web.server.ResponseStatusException;
 public class OrderService {
 
     private final OrderRepository repository;
+    private final AuditService audit;
 
-    public OrderService(OrderRepository repository) {
+    public OrderService(OrderRepository repository, AuditService audit) {
         this.repository = repository;
+        this.audit = audit;
     }
 
     /** Saves header and lines together: any failure rolls everything back. */
@@ -34,23 +38,31 @@ public class OrderService {
                 throw badRequest("Unknown or inactive product: " + line.sku());
             }
         }
+        audit.record("ORDER_CREATE", "ORDER", orderNumber,
+                "Customer " + request.customerCode() + ", " + request.lines().size() + " line(s)");
         return orderNumber;
     }
 
     /** The rule lives in the database; here its errors become HTTP statuses. */
     @Transactional
     public String book(String orderNumber) {
-        return callRule(repository::book, orderNumber, "booked");
+        return audited("ORDER_BOOK", callRule(repository::book, orderNumber, "booked"), orderNumber);
     }
 
     @Transactional
     public String ship(String orderNumber) {
-        return callRule(repository::ship, orderNumber, "shipped");
+        return audited("ORDER_SHIP", callRule(repository::ship, orderNumber, "shipped"), orderNumber);
     }
 
     @Transactional
     public String invoice(String orderNumber) {
-        return callRule(repository::invoice, orderNumber, "invoiced");
+        return audited("ORDER_INVOICE", callRule(repository::invoice, orderNumber, "invoiced"), orderNumber);
+    }
+
+    // Runs only when the rule succeeded; a failure leaves no audit row for the action
+    private String audited(String action, String status, String orderNumber) {
+        audit.record(action, "ORDER", orderNumber, "Result: " + status);
+        return status;
     }
 
     private String callRule(Function<String, String> rule, String orderNumber, String action) {
