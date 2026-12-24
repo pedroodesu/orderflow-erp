@@ -135,6 +135,12 @@ jobs:
 
           curl -fsS -H "$AUTH" $api/api/reports/receivables-reconciliation | jq -e '.reconciled == true and .ledgerBalance == 641'
 
+      - name: Check the web interface
+        run: |
+          curl -fsS http://localhost:8080/ | grep 'OrderFlow ERP'
+          curl -fsS http://localhost:8080/app.js | grep '/api/auth/login'
+          curl -fsS -o /dev/null http://localhost:8080/app.css
+
       - name: Check the API documentation
         run: |
           docs=$(curl -fsS -H "$AUTH" http://localhost:8080/v3/api-docs)

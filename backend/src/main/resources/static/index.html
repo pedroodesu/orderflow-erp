@@ -22,6 +22,15 @@
     <p id="message" role="alert"></p>
     <section id="orders" hidden>
       <h1>Sales orders</h1>
+      <details id="new-order" hidden>
+        <summary>New order</summary>
+        <form id="order-form">
+          <label>Customer code <input name="customerCode" placeholder="CUST-001" required></label>
+          <div id="lines"></div>
+          <button type="button" id="add-line">Add product</button>
+          <button>Create order</button>
+        </form>
+      </details>
       <div class="scroll">
         <table>
           <thead><tr><th>Order</th><th>Customer</th><th>Date</th><th>Progress</th><th class="amount">Total</th><th>Next step</th></tr></thead>
