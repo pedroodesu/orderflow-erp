@@ -98,19 +98,25 @@ function cancelButton(order) {
   button.textContent = 'Cancel order';
   button.setAttribute('aria-label', `Cancel order ${order.orderNumber}`);
   button.addEventListener('click', () => {
-    if (confirm(`Cancel ${order.orderNumber}? This cannot be undone.`)) {
-      runAction(order.orderNumber, 'cancel', button).catch(fail);
+    // Closing the box returns null and keeps the order
+    const reason = prompt(`Why cancel ${order.orderNumber}? This cannot be undone.`);
+    if (reason === null) return;
+    if (!reason.trim()) {
+      $('message').textContent = 'Type a reason to cancel the order.';
+      return;
     }
+    runAction(order.orderNumber, 'cancel', button, { reason: reason.trim().slice(0, 180) }).catch(fail);
   });
   return button;
 }
 
-async function runAction(orderNumber, path, button) {
+async function runAction(orderNumber, path, button, data) {
   button.disabled = true;
   try {
     const response = await fetch(`/api/orders/${encodeURIComponent(orderNumber)}/${path}`, {
       method: 'POST',
-      headers: authHeader(),
+      headers: { ...authHeader(), ...(data && { 'Content-Type': 'application/json' }) },
+      body: data && JSON.stringify(data),
     });
     if (response.status === 401) return showLogin('Your session ended. Sign in again.');
     const body = await response.json().catch(() => ({}));
