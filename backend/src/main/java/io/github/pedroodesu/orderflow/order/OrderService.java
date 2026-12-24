@@ -59,6 +59,11 @@ public class OrderService {
         return audited("ORDER_INVOICE", callRule(repository::invoice, orderNumber, "invoiced"), orderNumber);
     }
 
+    @Transactional
+    public String cancel(String orderNumber) {
+        return audited("ORDER_CANCEL", callRule(repository::cancel, orderNumber, "cancelled"), orderNumber);
+    }
+
     // Runs only when the rule succeeded; a failure leaves no audit row for the action
     private String audited(String action, String status, String orderNumber) {
         audit.record(action, "ORDER", orderNumber, "Result: " + status);

@@ -55,6 +55,12 @@ public class OrderController {
         return Map.of("orderNumber", orderNumber, "status", service.invoice(orderNumber));
     }
 
+    @Operation(summary = "Cancels an order that has not shipped and releases its stock")
+    @PostMapping("/{orderNumber}/cancel")
+    public Map<String, String> cancel(@PathVariable String orderNumber) {
+        return Map.of("orderNumber", orderNumber, "status", service.cancel(orderNumber));
+    }
+
     @Operation(summary = "Creates a sales order in DRAFT status")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)

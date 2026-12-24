@@ -173,6 +173,18 @@ jobs:
           sales=$(curl -fsS -X POST -H "Content-Type: application/json" -d '{"username":"sales","password":"OrderFlow#Demo1"}' $api/api/auth/login | jq -r .token)
           code=$(curl -s -o /dev/null -w "%{http_code}" -H "Authorization: Bearer $sales" $api/api/audit); echo "Sales reading the audit trail returned HTTP $code"; test "$code" = 403
 
+      - name: Check order cancellation
+        run: |
+          api=http://localhost:8080/api
+          reserved() { curl -fsS -H "$AUTH" $api/products | jq '[.[].reservedQuantity] | add'; }
+          before=$(reserved)
+          order=$(curl -fsS -H "$AUTH" -X POST -H "Content-Type: application/json" -d '{"customerCode":"CUST-001","lines":[{"sku":"SKU-200","quantity":1}]}' $api/orders | jq -r .orderNumber)
+          curl -fsS -H "$AUTH" -X POST $api/orders/$order/book | grep BOOKED
+          curl -fsS -H "$AUTH" -X POST $api/orders/$order/cancel | grep CANCELLED
+          # The reservation is released
+          test "$(reserved)" = "$before"
+          code=$(curl -s -o /dev/null -w "%{http_code}" -H "$AUTH" -X POST $api/orders/$order/cancel); echo "Cancelling twice returned HTTP $code"; test "$code" = 409
+
       - name: Show logs on failure
         if: failure()
         run: docker compose logs

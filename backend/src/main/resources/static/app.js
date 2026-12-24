@@ -90,6 +90,21 @@ function actionMessage(orderNumber, status) {
   return `${orderNumber} is now ${status.replaceAll('_', ' ').toLowerCase()}.`;
 }
 
+// Sales can cancel an order until it ships; cancelling cannot be undone, so it asks first
+function cancelButton(order) {
+  if (!['DRAFT', 'ON_HOLD', 'BOOKED'].includes(order.status) || !can('SALES', 'ADMIN')) return '';
+  const button = document.createElement('button');
+  button.className = 'danger';
+  button.textContent = 'Cancel order';
+  button.setAttribute('aria-label', `Cancel order ${order.orderNumber}`);
+  button.addEventListener('click', () => {
+    if (confirm(`Cancel ${order.orderNumber}? This cannot be undone.`)) {
+      runAction(order.orderNumber, 'cancel', button).catch(fail);
+    }
+  });
+  return button;
+}
+
 async function runAction(orderNumber, path, button) {
   button.disabled = true;
   try {
@@ -133,7 +148,8 @@ function progress(status) {
   const track = document.createElement('div');
   track.className = 'track';
   // An order on hold has not passed the draft stage yet
-  const reached = Math.max(STAGES.indexOf(status), 0);
+  // A cancelled order shows an empty track
+  const reached = status === 'CANCELLED' ? -1 : Math.max(STAGES.indexOf(status), 0);
   STAGES.forEach((_, index) => {
     const segment = document.createElement('i');
     if (index <= reached) segment.className = 'done';
@@ -175,6 +191,7 @@ async function loadOrders() {
     cell(row, progress(order.status));
     cell(row, money.format(order.totalAmount), 'amount');
     cell(row, actionButton(order));
+    row.lastElementChild.append(' ', cancelButton(order));
   }
   $('login').hidden = true;
   $('orders').hidden = false;
@@ -201,11 +218,27 @@ async function addLine() {
   const quantity = document.createElement('input');
   Object.assign(quantity, { type: 'number', min: 1, step: 1, value: 1, required: true });
   quantity.setAttribute('aria-label', 'Quantity');
-  line.append(sku, quantity);
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.textContent = 'Remove';
+  remove.addEventListener('click', () => {
+    // An order needs at least one product
+    if ($('lines').children.length > 1) line.remove();
+    else $('message').textContent = 'An order needs at least one product.';
+  });
+  line.append(sku, quantity, remove);
   $('lines').append(line);
 }
 
 $('add-line').addEventListener('click', () => addLine().catch(fail));
+
+// Empties the new order form, leaving one product row
+$('clear-order').addEventListener('click', () => {
+  $('order-form').reset();
+  $('lines').replaceChildren();
+  $('message').textContent = '';
+  addLine().catch(fail);
+});
 
 $('order-form').addEventListener('submit', async (event) => {
   event.preventDefault();

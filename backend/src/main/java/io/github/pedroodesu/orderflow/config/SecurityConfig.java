@@ -81,7 +81,8 @@ public class SecurityConfig {
                         // Any logged-in user can read orders and stock
                         .requestMatchers(HttpMethod.GET, "/api/orders", "/api/products").authenticated()
                         // Sales
-                        .requestMatchers(HttpMethod.POST, "/api/orders", "/api/orders/*/book")
+                        .requestMatchers(HttpMethod.POST, "/api/orders", "/api/orders/*/book",
+                                "/api/orders/*/cancel")
                                 .hasAnyRole("SALES", "ADMIN")
                         // Warehouse
                         .requestMatchers(HttpMethod.POST, "/api/orders/*/ship")

@@ -28,5 +28,7 @@ th { color: var(--muted); font-weight: 600; }
 .track i { width: 1.4rem; height: .35rem; background: var(--line); }
 .track i.done { background: var(--accent); }
 td button { padding: .2rem .75rem; font-size: .9rem; }
+td form.inline { display: inline-flex; margin: 0; }
+button.danger { border-color: var(--line); color: var(--muted); }
 button:disabled { opacity: .5; cursor: wait; }
 .status { font-size: .8rem; color: var(--muted); }

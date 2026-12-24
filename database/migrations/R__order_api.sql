@@ -17,6 +17,11 @@ CREATE OR REPLACE PACKAGE order_api AS
     p_order_number IN  sales_orders.order_number%TYPE,
     p_status       OUT sales_orders.status%TYPE);
 
+  -- Cancels an order that has not shipped yet and releases its reserved stock
+  PROCEDURE cancel_order(
+    p_order_number IN  sales_orders.order_number%TYPE,
+    p_status       OUT sales_orders.status%TYPE);
+
 END order_api;
 /
 
@@ -211,6 +216,57 @@ CREATE OR REPLACE PACKAGE BODY order_api AS
     UPDATE sales_orders SET status = 'INVOICED' WHERE order_id = v_order_id;
     p_status := 'INVOICED';
   END invoice_order;
+
+  PROCEDURE cancel_order(
+    p_order_number IN  sales_orders.order_number%TYPE,
+    p_status       OUT sales_orders.status%TYPE)
+  IS
+    v_order_id  sales_orders.order_id%TYPE;
+    v_status    sales_orders.status%TYPE;
+  BEGIN
+    BEGIN
+      SELECT order_id, status
+        INTO v_order_id, v_status
+        FROM sales_orders
+       WHERE order_number = p_order_number
+         FOR UPDATE;
+    EXCEPTION
+      WHEN NO_DATA_FOUND THEN
+        raise_application_error(-20001, 'Order not found');
+    END;
+
+    IF v_status NOT IN ('DRAFT', 'ON_HOLD', 'BOOKED') THEN
+      raise_application_error(-20002, 'Order cannot be cancelled in status ' || v_status);
+    END IF;
+
+    -- Only booked orders hold a reservation
+    IF v_status = 'BOOKED' THEN
+      -- Same lock order as booking and shipping, to avoid deadlocks
+      FOR r IN (SELECT product_id
+                  FROM products
+                 WHERE product_id IN (SELECT product_id
+                                        FROM sales_order_lines
+                                       WHERE order_id = v_order_id)
+                 ORDER BY product_id
+                   FOR UPDATE)
+      LOOP
+        NULL;
+      END LOOP;
+
+      UPDATE products p
+         SET p.reserved_quantity = p.reserved_quantity - (
+               SELECT SUM(l.quantity)
+                 FROM sales_order_lines l
+                WHERE l.order_id = v_order_id
+                  AND l.product_id = p.product_id)
+       WHERE p.product_id IN (SELECT product_id
+                                FROM sales_order_lines
+                               WHERE order_id = v_order_id);
+    END IF;
+
+    UPDATE sales_orders SET status = 'CANCELLED' WHERE order_id = v_order_id;
+    p_status := 'CANCELLED';
+  END cancel_order;
 
 END order_api;
 /
