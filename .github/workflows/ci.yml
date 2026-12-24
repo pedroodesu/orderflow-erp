@@ -155,6 +155,18 @@ jobs:
           code=$(status -H "Authorization: Bearer $auditor" $api/api/reports/trial-balance); echo "Auditor reading a report returned HTTP $code"; test "$code" = 200
           code=$(status -X POST -H "Content-Type: application/json" -H "Authorization: Bearer $auditor" -d '{"customerCode":"CUST-001","lines":[{"sku":"SKU-200","quantity":1}]}' $api/api/orders); echo "Auditor creating an order returned HTTP $code"; test "$code" = 403
 
+      - name: Check the audit trail
+        run: |
+          api=http://localhost:8080
+          audit=$(curl -fsS -H "$AUTH" "$api/api/audit?limit=500")
+          echo "$audit" | jq -e 'map(select(.action == "ORDER_BOOK" and .entityId == "SO-2001" and .username == "admin")) | length == 1'
+          echo "$audit" | jq -e 'map(select(.action == "PAYMENT_RECEIVED" and .entityId == "INV-5001")) | length == 2'
+          echo "$audit" | jq -e 'map(select(.action == "LOGIN_FAILED")) | length >= 1'
+          echo "$audit" | jq -e 'map(select(.action == "LOGIN_SUCCESS" and .username == "sales")) | length >= 1'
+          # Only auditors and administrators can read it
+          sales=$(curl -fsS -X POST -H "Content-Type: application/json" -d '{"username":"sales","password":"OrderFlow#Demo1"}' $api/api/auth/login | jq -r .token)
+          code=$(curl -s -o /dev/null -w "%{http_code}" -H "Authorization: Bearer $sales" $api/api/audit); echo "Sales reading the audit trail returned HTTP $code"; test "$code" = 403
+
       - name: Show logs on failure
         if: failure()
         run: docker compose logs

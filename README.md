@@ -99,8 +99,6 @@ All commands use PowerShell, from the project folder.
 
 - JDK 21: `winget install EclipseAdoptium.Temurin.21.JDK`
 - [Oracle AI Database Free](https://www.oracle.com/database/free/) for Windows x64
-- [Flyway command line](https://github.com/flyway/flyway/releases) (`windows-x64.zip`),
-  added to `PATH` (or call `flyway.cmd` by its full path)
 
 **1. Create the application user** (asks for the `system` password, then a new one):
 
@@ -111,26 +109,16 @@ sqlplus system@localhost:1521/FREEPDB1 "@database/setup/create_app_user.sql"
 **2. Type the application password** (kept only in this terminal):
 
 ```powershell
-$env:FLYWAY_PASSWORD = [System.Net.NetworkCredential]::new("", (Read-Host "orderflow password" -AsSecureString)).Password
+$env:DB_PASSWORD = [System.Net.NetworkCredential]::new("", (Read-Host "orderflow password" -AsSecureString)).Password
 ```
 
-**3. Apply the migrations** (run again after pulling new ones):
-
-```powershell
-flyway "-url=jdbc:oracle:thin:@//localhost:1521/FREEPDB1" "-user=orderflow" "-locations=filesystem:database/migrations,filesystem:database/seed" migrate
-```
-
-**4. Set the token secret** (at least 32 characters; use your own value):
+**3. Set the token secret** (at least 32 characters; use your own value):
 
 ```powershell
 $env:JWT_SECRET = "replace-this-with-your-own-secret-32chars"
 ```
 
-**5. Start the API** (press `Ctrl+C` to stop):
-
-```powershell
-$env:DB_PASSWORD = $env:FLYWAY_PASSWORD
-```
+**4. Start the API** (press `Ctrl+C` to stop):
 
 ```powershell
 cd backend
@@ -139,6 +127,9 @@ cd backend
 ```powershell
 .\mvnw.cmd spring-boot:run
 ```
+
+Pending database migrations are applied automatically on startup, so after a
+`git pull` you only need to restart the API.
 
 ## Web interface
 
@@ -348,11 +339,10 @@ document number as text, so it survives any change to the documents.
 | The API does not start and mentions `JWT_SECRET` | Set `JWT_SECRET` with at least 32 characters (step 4, or in `.env` for Docker). |
 | `401` on every call | Log in again: the token expires after 60 minutes. |
 | `403` on a call | The user's role is not allowed. Log in with the right user (see the roles table). |
-| `ORA-01005` or `ORA-01017` | Check `FLYWAY_PASSWORD` / `DB_PASSWORD` and the user's password. |
-| `404`, `405` or `500` on a new endpoint | Apply the new migrations (step 3) and restart the API: an old version may still be running. |
+| `ORA-01005` or `ORA-01017` | Check `DB_PASSWORD` and the user's password. |
+| `404`, `405` or `500` on a new endpoint | Restart the API: an old version may still be running. |
 | `curl.exe` with a JSON body fails in Windows PowerShell 5 | Use `Invoke-RestMethod` as shown above, or Swagger UI. |
 | Port 8080 is already in use | Stop the other API window, or run `$env:SERVER_PORT = "8081"` before starting (Docker: set `API_PORT=8081` in `.env`). |
-| `Expand-Archive` fails on the Flyway zip | The download is incomplete. Download it again. |
 | Maven returns `429 Too Many Requests` | Temporary rate limit. Retry in a few minutes. |
 | `ORA-12518` on Windows | See below. |
 

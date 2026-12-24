@@ -19,26 +19,14 @@ services:
       retries: 30
       start_period: 30s
 
-  # One-shot job that applies database migrations
-  migrate:
-    image: flyway/flyway:11
-    command: migrate
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    # The API applies the migrations itself once the database is ready
     depends_on:
       db:
         condition: service_healthy
-    environment:
-      FLYWAY_URL: jdbc:oracle:thin:@//db:1521/FREEPDB1
-      FLYWAY_USER: ${APP_USER:-orderflow}
-      FLYWAY_PASSWORD: ${APP_USER_PASSWORD}
-      FLYWAY_LOCATIONS: filesystem:/flyway/sql/migrations,filesystem:/flyway/sql/seed
-    volumes:
-      - ./database:/flyway/sql:ro
-
-  api:
-    build: ./backend
-    depends_on:
-      migrate:
-        condition: service_completed_successfully
     environment:
       DB_URL: jdbc:oracle:thin:@//db:1521/FREEPDB1
       DB_USER: ${APP_USER:-orderflow}
