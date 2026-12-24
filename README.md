@@ -137,6 +137,9 @@ With the application running, open <http://localhost:8080> and sign in with one
 of the demo users below. The first screen lists the sales orders and shows how
 far each one is in the Order-to-Cash process.
 
+Each order also offers its next step (book, ship or invoice), shown only to the
+roles allowed to do it.
+
 ## Authentication and roles
 
 Every API endpoint except the login and the documentation needs a token. Log in
@@ -383,7 +386,7 @@ already applied are never edited: add a new one.
 - [x] API documentation (OpenAPI and Swagger UI)
 - [x] Authentication and roles (JWT)
 - [x] Audit trail: who did what
-- [ ] Web interface (sign in and order list done; order actions next)
+- [ ] Web interface (sign in, order list and order actions done; payments next)
 - [ ] Cloud deployment guide (Oracle Autonomous Database)
 
 ## License

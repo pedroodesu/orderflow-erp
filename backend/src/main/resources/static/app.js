@@ -3,6 +3,51 @@ const STAGES = ['DRAFT', 'BOOKED', 'SHIPPED', 'INVOICED', 'CLOSED'];
 const money = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2 });
 const $ = (id) => document.getElementById(id);
 
+// The next step for each status and the roles allowed to do it (the API enforces them too)
+const ACTIONS = {
+  DRAFT: { path: 'book', label: 'Book', roles: ['SALES', 'ADMIN'] },
+  ON_HOLD: { path: 'book', label: 'Book again', roles: ['SALES', 'ADMIN'] },
+  BOOKED: { path: 'ship', label: 'Ship', roles: ['WAREHOUSE', 'ADMIN'] },
+  SHIPPED: { path: 'invoice', label: 'Invoice', roles: ['FINANCE', 'ADMIN'] },
+};
+
+const authHeader = () => ({ Authorization: `Bearer ${sessionStorage.getItem('token')}` });
+
+// Roles stored in the token, only used to decide which buttons to show
+function userRoles() {
+  const payload = sessionStorage.getItem('token').split('.')[1];
+  return JSON.parse(atob(payload.replaceAll('-', '+').replaceAll('_', '/'))).roles ?? [];
+}
+
+function actionButton(order) {
+  const action = ACTIONS[order.status];
+  if (!action || !action.roles.some((role) => userRoles().includes(role))) return '';
+  const button = document.createElement('button');
+  button.textContent = action.label;
+  button.setAttribute('aria-label', `${action.label} ${order.orderNumber}`);
+  button.addEventListener('click', () => runAction(order.orderNumber, action.path, button).catch(fail));
+  return button;
+}
+
+async function runAction(orderNumber, path, button) {
+  button.disabled = true;
+  try {
+    const response = await fetch(`/api/orders/${encodeURIComponent(orderNumber)}/${path}`, {
+      method: 'POST',
+      headers: authHeader(),
+    });
+    if (response.status === 401) return showLogin('Your session ended. Sign in again.');
+    const body = await response.json().catch(() => ({}));
+    // Reload even after an error: someone else may have changed the order
+    await loadOrders();
+    $('message').textContent = response.ok
+      ? `${orderNumber} is now ${body.status.replaceAll('_', ' ').toLowerCase()}.`
+      : body.detail || body.message || `Could not ${path} ${orderNumber}.`;
+  } finally {
+    button.disabled = false;
+  }
+}
+
 function showLogin(message = '') {
   sessionStorage.removeItem('token');
   $('login').hidden = false;
@@ -38,7 +83,7 @@ function progress(status) {
 
 async function loadOrders() {
   const response = await fetch('/api/orders', {
-    headers: { Authorization: `Bearer ${sessionStorage.getItem('token')}` },
+    headers: authHeader(),
   });
   if (response.status === 401) return showLogin('Your session ended. Sign in again.');
   if (!response.ok) throw new Error('Could not load the orders.');
@@ -52,6 +97,7 @@ async function loadOrders() {
     cell(row, order.orderDate);
     cell(row, progress(order.status));
     cell(row, money.format(order.totalAmount), 'amount');
+    cell(row, actionButton(order));
   }
   $('login').hidden = true;
   $('orders').hidden = false;

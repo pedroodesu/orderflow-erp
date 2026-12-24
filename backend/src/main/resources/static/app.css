@@ -21,4 +21,6 @@ th { color: var(--muted); font-weight: 600; }
 .track { display: flex; gap: 3px; margin-bottom: .15rem; }
 .track i { width: 1.4rem; height: .35rem; background: var(--line); }
 .track i.done { background: var(--accent); }
+td button { padding: .2rem .75rem; font-size: .9rem; }
+button:disabled { opacity: .5; cursor: wait; }
 .status { font-size: .8rem; color: var(--muted); }
