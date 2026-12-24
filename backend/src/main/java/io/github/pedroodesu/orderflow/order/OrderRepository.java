@@ -73,6 +73,11 @@ public class OrderRepository {
         return callOrderApi("invoice_order", orderNumber);
     }
 
+    /** Cancels an order that has not shipped and returns the new status. */
+    public String cancel(String orderNumber) {
+        return callOrderApi("cancel_order", orderNumber);
+    }
+
     // Only fixed procedure names from this class are used here, never user input
     private String callOrderApi(String procedure, String orderNumber) {
         return jdbcTemplate.execute((ConnectionCallback<String>) (Connection connection) -> {
