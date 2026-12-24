@@ -140,9 +140,15 @@ cd backend
 .\mvnw.cmd spring-boot:run
 ```
 
+## Web interface
+
+With the application running, open <http://localhost:8080> and sign in with one
+of the demo users below. The first screen lists the sales orders and shows how
+far each one is in the Order-to-Cash process.
+
 ## Authentication and roles
 
-Every endpoint except the login and the documentation needs a token. Log in
+Every API endpoint except the login and the documentation needs a token. Log in
 with `POST /api/auth/login`, then send the token in the header
 `Authorization: Bearer <token>`.
 
@@ -387,7 +393,7 @@ already applied are never edited: add a new one.
 - [x] API documentation (OpenAPI and Swagger UI)
 - [x] Authentication and roles (JWT)
 - [x] Audit trail: who did what
-- [ ] Web interface (Thymeleaf)
+- [ ] Web interface (sign in and order list done; order actions next)
 - [ ] Cloud deployment guide (Oracle Autonomous Database)
 
 ## License
