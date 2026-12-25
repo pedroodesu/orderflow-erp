@@ -5,8 +5,7 @@
 A learning ERP that implements the Order-to-Cash process on Oracle Database,
 inspired by Oracle E-Business Suite. Not affiliated with Oracle.
 
-**Stack:** Java 21, Spring Boot, Spring Security (JWT), Oracle SQL and PL/SQL, Flyway, OpenAPI, Docker, GitHub Actions.
-Planned: a Thymeleaf web interface.
+**Stack:** Java 21, Spring Boot, Spring Security (JWT), Oracle SQL and PL/SQL, Flyway, OpenAPI, HTML/CSS/JavaScript, Docker, GitHub Actions.
 
 ![Interactive API documentation in Swagger UI](docs/swagger-ui.png)
 
@@ -24,6 +23,8 @@ Planned: a Thymeleaf web interface.
   each limited to the endpoints it needs.
 - **Audit trail:** every change and every login is recorded with the user who
   did it, in a table that cannot be edited or erased.
+- **Web interface:** sign in, create orders and take each one to payment, with
+  buttons shown according to the user's role.
 - **Interactive API documentation:** OpenAPI and Swagger UI, to try every
   endpoint from the browser.
 - **Versioned database:** every change is a Flyway migration.
@@ -41,6 +42,9 @@ stateDiagram-v2
   BOOKED --> SHIPPED: ship
   SHIPPED --> INVOICED: invoice
   INVOICED --> CLOSED: invoice fully paid
+  DRAFT --> CANCELLED: cancel
+  ON_HOLD --> CANCELLED: cancel
+  BOOKED --> CANCELLED: cancel
 ```
 
 ## Project structure
@@ -48,9 +52,9 @@ stateDiagram-v2
 ```text
 backend/       Spring Boot API (Java 21, Maven Wrapper)
 database/      Flyway migrations, sample data and setup scripts
-docs/          Images used in this README
+docs/          Cloud database guide and images
 .github/       CI workflow
-compose.yaml   Docker Compose stack (database, migrations, API)
+compose.yaml   Docker Compose stack (database and API)
 ```
 
 ## Getting started
@@ -65,31 +69,52 @@ git clone https://github.com/pedroodesu/orderflow-erp.git
 cd orderflow-erp
 ```
 
-Choose one option, then open the API documentation at
-<http://localhost:8080/swagger-ui.html>.
+Choose one option, then open the web interface at <http://localhost:8080> or the
+API documentation at <http://localhost:8080/swagger-ui.html>.
 
 ### Option A: Docker
 
-Requires Docker with Compose (on Windows, hardware virtualization must be enabled).
+Requires Git and Docker with Compose (on Windows, hardware virtualization must be
+enabled). The Oracle container needs a few GB of free memory and disk.
 
-Create your `.env` file and change the passwords in it. `JWT_SECRET` must have
-at least 32 characters:
+**1. Create your `.env` file** and change the passwords and `JWT_SECRET` (at
+least 32 characters; prefer letters and numbers):
 
 ```bash
 cp .env.example .env
 ```
 
-Start everything (the first run takes a few minutes):
+**2. Start everything.** The first run downloads the images and creates the
+database, which takes several minutes:
 
 ```bash
 docker compose up -d --build
 ```
 
-To stop (add `-v` to also delete the database):
+**3. Follow the API log** until it shows `Started OrderFlowApplication`
+(`Ctrl+C` leaves the log, the containers keep running):
+
+```bash
+docker compose logs -f api
+```
+
+After a `git pull`, run step 2 again: the image is rebuilt and new migrations are
+applied.
+
+To stop, keeping the data:
 
 ```bash
 docker compose down
 ```
+
+To stop and **delete the database** (also needed if you change the database
+passwords in `.env` after the first start):
+
+```bash
+docker compose down -v
+```
+
+The ports are published only on your computer (`127.0.0.1`).
 
 ### Option B: Windows without Docker
 
@@ -97,6 +122,7 @@ All commands use PowerShell, from the project folder.
 
 **Requirements**
 
+- Git
 - JDK 21: `winget install EclipseAdoptium.Temurin.21.JDK`
 - [Oracle AI Database Free](https://www.oracle.com/database/free/) for Windows x64
 
@@ -153,7 +179,7 @@ Every API endpoint except the login and the documentation needs a token. Log in
 with `POST /api/auth/login`, then send the token in the header
 `Authorization: Bearer <token>`.
 
-The migrations create **demo users for local development only**. Their password
+The sample data includes **demo users for local development only**. Their password
 is `OrderFlow#Demo1`. Never keep them in a real environment.
 
 | User        | Role        | Can do                                             |
@@ -163,8 +189,6 @@ is `OrderFlow#Demo1`. Never keep them in a real environment.
 | `finance`   | `FINANCE`   | Invoice orders, receive payments, read the ledger  |
 | `auditor`   | `AUDITOR`   | Read invoices, the ledger, the reports and the audit trail |
 | `admin`     | `ADMIN`     | Everything                                         |
-
-Only `AUDITOR` and `ADMIN` can read the audit trail.
 
 Every logged-in user can read orders and stock. A request without a valid token
 returns `401`, and a request with a role that is not allowed returns `403`.
@@ -255,6 +279,8 @@ Then look at the ledger (`/api/ledger/entries`) and the reports (`/api/reports/t
   limit **and** every product has enough available stock (stock minus
   reserved). The quantities are then reserved. Otherwise the order becomes
   `ON_HOLD`.
+- **Cancel:** a `DRAFT`, `ON_HOLD` or `BOOKED` order can be cancelled, with a
+  reason. A booked order releases its reserved stock.
 - **Ship:** a `BOOKED` order becomes `SHIPPED`. The quantities leave the stock
   and the reservation ends.
 - **Invoice:** a `SHIPPED` order becomes `INVOICED`. One invoice is created,
@@ -301,7 +327,7 @@ transaction, so the ledger can never disagree with the documents.
 
 ### Audit trail
 
-Creating, booking, shipping and invoicing an order, receiving a payment and
+Creating, booking, cancelling, shipping and invoicing an order, receiving a payment and
 every login (successful or not) add a row to `audit_log` with the user, the
 action, the document and some detail. The row is saved in the same transaction
 as the change it describes, so a failed action leaves no trace. Triggers block
@@ -356,6 +382,8 @@ document number as text, so it survives any change to the documents.
 | Port 8080 is already in use | Stop the other API window, or run `$env:SERVER_PORT = "8081"` before starting (Docker: set `API_PORT=8081` in `.env`). |
 | Maven returns `429 Too Many Requests` | Temporary rate limit. Retry in a few minutes. |
 | `ORA-12518` on Windows | See below. |
+| Docker: port 1521 is already in use | A local Oracle is using it: set `DB_PORT=1522` in `.env`. |
+| Docker: the page does not open yet | The first start is slow. Check `docker compose ps` and `docker compose logs`. |
 
 ### ORA-12518 on Windows
 
@@ -395,7 +423,7 @@ already applied are never edited: add a new one.
 - [x] Authentication and roles (JWT)
 - [x] Audit trail: who did what
 - [x] Web interface (sign in, orders, next steps and payments)
-- [ ] Cloud deployment guide (Oracle Autonomous Database)
+- [ ] Cloud database guide (Oracle Autonomous Database): written, not yet tested
 
 ## License
 
