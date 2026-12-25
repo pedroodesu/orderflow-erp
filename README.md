@@ -52,7 +52,7 @@ stateDiagram-v2
 ```text
 backend/       Spring Boot API (Java 21, Maven Wrapper)
 database/      Flyway migrations, sample data and setup scripts
-docs/          Images used in this README
+docs/          Cloud database guide and images
 .github/       CI workflow
 compose.yaml   Docker Compose stack (database and API)
 ```
@@ -157,6 +157,11 @@ cd backend
 
 Pending database migrations are applied automatically on startup, so after a
 `git pull` you only need to restart the API.
+
+## Cloud database
+
+To use Oracle Autonomous Database instead of a local one, see
+[docs/cloud-deployment.md](docs/cloud-deployment.md).
 
 ## Web interface
 
