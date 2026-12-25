@@ -2,12 +2,12 @@
 
 [![CI](https://github.com/pedroodesu/orderflow-erp/actions/workflows/ci.yml/badge.svg)](https://github.com/pedroodesu/orderflow-erp/actions/workflows/ci.yml)
 
-A learning ERP that implements the Order-to-Cash process on Oracle Database,
+An ERP built for learning, which implements the Order-to-Cash process on Oracle Database,
 inspired by Oracle E-Business Suite. Not affiliated with Oracle.
 
 **Stack:** Java 21, Spring Boot, Spring Security (JWT), Oracle SQL and PL/SQL, Flyway, OpenAPI, HTML/CSS/JavaScript, Docker, GitHub Actions.
 
-![Interactive API documentation in Swagger UI](docs/swagger-ui.png)
+![Sales orders in the web interface](docs/web-orders.png)
 
 ## Highlights
 
@@ -28,7 +28,7 @@ inspired by Oracle E-Business Suite. Not affiliated with Oracle.
 - **Interactive API documentation:** OpenAPI and Swagger UI, to try every
   endpoint from the browser.
 - **Versioned database:** every change is a Flyway migration.
-- **Tested on a real Oracle:** CI starts the whole stack and runs the full
+- **Tested against Oracle Database:** CI starts the whole stack and runs the
   flow, from login to the reports, on every pull request.
 
 ## Order lifecycle
@@ -70,7 +70,8 @@ cd orderflow-erp
 ```
 
 Choose one option, then open the web interface at <http://localhost:8080> or the
-API documentation at <http://localhost:8080/swagger-ui.html>.
+API documentation at <http://localhost:8080/swagger-ui.html>. To sign in, use a
+[demo user](#authentication-and-roles).
 
 ### Option A: Docker
 
@@ -164,14 +165,21 @@ To use Oracle Autonomous Database instead of a local one, see
 
 ## Web interface
 
-With the application running, open <http://localhost:8080> and sign in with one
-of the demo users below. The first screen lists the sales orders and shows how
-far each one is in the Order-to-Cash process.
+With the application running, open <http://localhost:8080> and sign in. The page
+lists the sales orders and shows how far each one is in the Order-to-Cash
+process.
 
-Each order also offers its next step (book, ship, invoice or pay, plus cancel before shipping), shown only to
-the roles allowed to do it. Sales users can create new orders (the demo customers
-are `CUST-001` and `CUST-002`). An order stays on hold when the customer's credit
-limit or the available stock is not enough.
+![New order form](docs/web-new-order.png)
+
+- **Next step:** book, ship, invoice or pay an order. An order can also be
+  cancelled, with a reason, before it ships.
+- **New order:** type the customer code and pick one or more products.
+- **Roles:** each user sees only the buttons their role allows.
+
+The sample data has the customers `CUST-001` (credit limit 50,000) and `CUST-002`
+(10,000), and the products `SKU-100` (1,250.00) and `SKU-200` (320.50), each
+starting with 100 units in stock. An order stays on hold when the customer's
+credit limit or the available stock is not enough.
 
 ## Authentication and roles
 
@@ -184,7 +192,7 @@ is `OrderFlow#Demo1`. Never keep them in a real environment.
 
 | User        | Role        | Can do                                             |
 |-------------|-------------|----------------------------------------------------|
-| `sales`     | `SALES`     | Create, book and cancel orders                            |
+| `sales`     | `SALES`     | Create, book and cancel orders                     |
 | `warehouse` | `WAREHOUSE` | Ship orders                                        |
 | `finance`   | `FINANCE`   | Invoice orders, receive payments, read the ledger  |
 | `auditor`   | `AUDITOR`   | Read invoices, the ledger, the reports and the audit trail |
@@ -212,6 +220,8 @@ The easiest way to explore the API is **Swagger UI**, at
 <http://localhost:8080/swagger-ui.html>: open an endpoint, click **Try it out**
 and then **Execute**. The OpenAPI document is available at
 <http://localhost:8080/v3/api-docs>.
+
+![Interactive API documentation in Swagger UI](docs/swagger-ui.png)
 
 | Method | Path                                          | Description                                     |
 |--------|-----------------------------------------------|-------------------------------------------------|
@@ -329,13 +339,10 @@ transaction, so the ledger can never disagree with the documents.
 
 Creating, booking, cancelling, shipping and invoicing an order, receiving a payment and
 every login (successful or not) add a row to `audit_log` with the user, the
-action, the document and some detail. The row is saved in the same transaction
+action, the document and some detail (for a cancellation, the reason). The row is saved in the same transaction
 as the change it describes, so a failed action leaves no trace. Triggers block
 updating or deleting the rows. Filter by document, for example
 `/api/audit?entityType=ORDER&entityId=SO-1001`.
-
-**Sample data:** customers `CUST-001` (limit 50,000) and `CUST-002` (limit 10,000);
-products `SKU-100` (1,250.00) and `SKU-200` (320.50), each with 100 units in stock.
 
 ## Running the tests
 
@@ -407,23 +414,6 @@ Every change goes through a pull request, and the CI must be green before it
 is merged. Use a branch named after the change type (`feat/`, `fix/`, `ci/`,
 `chore/`, `docs/`) and conventional commit messages. Migrations that were
 already applied are never edited: add a new one.
-
-## Roadmap
-
-- [x] Project structure and database environment
-- [x] Core tables, sample data and migrations
-- [x] Order management API (list and create)
-- [x] Credit check (PL/SQL)
-- [x] Inventory reservation (PL/SQL)
-- [x] Shipping and invoicing (PL/SQL)
-- [x] Customer payments and accounts receivable (PL/SQL)
-- [x] General ledger: double-entry journal entries for invoices and payments (PL/SQL)
-- [x] Financial reports: trial balance, receivables aging and reconciliation
-- [x] API documentation (OpenAPI and Swagger UI)
-- [x] Authentication and roles (JWT)
-- [x] Audit trail: who did what
-- [x] Web interface (sign in, orders, next steps and payments)
-- [ ] Cloud database guide (Oracle Autonomous Database): written, not yet tested
 
 ## License
 
